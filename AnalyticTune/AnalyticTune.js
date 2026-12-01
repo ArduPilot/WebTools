@@ -257,7 +257,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     FF_filter.push(new feedforward(PID_rate, get_form(param_prefix + "FF") * aspeed / eas2tas,get_form(param_prefix + "D_FF") * aspeed / eas2tas))
     const FF_H = evaluate_transfer_functions([FF_filter], freq_max, freq_step, use_dB, unwrap_phase)
     var FFPID_H = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         FFPID_H[0][k] = PID_H_TOT[0][k] + FF_H.H_total[0][k]
         FFPID_H[1][k] = PID_H_TOT[1][k] + FF_H.H_total[1][k]
     }
@@ -295,7 +295,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     const FFPID_Acft = complex_mul(H_acft, FFPID_H)
     const FLTT_FFPID_Acft = complex_mul(FFPID_Acft, TGT_FILT_H)
 
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         H_PID_Acft_plus_one[0][k] = INS_PID_Acft[0][k] + 1
         H_PID_Acft_plus_one[1][k] = INS_PID_Acft[1][k]
     }
@@ -316,7 +316,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     const rate_ANGP = complex_mul(Ret_rate, Ang_P_H.H_total)
     var rate_ANGP_plus_one = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
     var ANGP_plus_one = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         rate_ANGP_plus_one[0][k] = rate_ANGP[0][k] + 1
         rate_ANGP_plus_one[1][k] = rate_ANGP[1][k]
         ANGP_plus_one[0][k] = Ang_P_H.H_total[0][k] + 1
@@ -353,7 +353,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     var bl_temp = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
     var bl_temp1 = complex_mul(Ang_P_H.H_total, FLTT_FFPID_Acft)
     var bl_temp2 = complex_mul(INS_H.H_total, PID_Acft)
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         bl_temp[0][k] = bl_temp1[0][k] + bl_temp2[0][k]
         bl_temp[1][k] = bl_temp1[1][k] + bl_temp2[1][k]
     }
@@ -403,24 +403,24 @@ function calculate_posctrl_predicted_TF(H_acft, sample_rate, window_size) {
     // D_FF is set to 0 because position controller does not have D_FF gain
     FF_filter.push(new feedforward(PID_rate, get_form(param_prefix + "FF"), 0.0))
     const FF_H = evaluate_transfer_functions([FF_filter], freq_max, freq_step, use_dB, unwrap_phase)
-    var FFPID_H = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
-        FFPID_H[0][k] = PID_H_TOT[0][k] + FF_H.H_total[0][k]
-        FFPID_H[1][k] = PID_H_TOT[1][k] + FF_H.H_total[1][k]
+    var FF_plus_PID_H = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
+    for (let k=0;k<H_acft[0].length;k++) {
+        FF_plus_PID_H[0][k] = PID_H_TOT[0][k] + FF_H.H_total[0][k]
+        FF_plus_PID_H[1][k] = PID_H_TOT[1][k] + FF_H.H_total[1][k]
     }
 
     const PID_Acft = complex_mul(H_acft, PID_H_TOT)
 
     // calculation of transfer function for the rate controller (includes serveral intermediate steps)
     var H_PID_Acft_plus_one = [new Array(PID_H_TOT[0].length).fill(0), new Array(PID_H_TOT[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         H_PID_Acft_plus_one[0][k] = PID_Acft[0][k] + 1
         H_PID_Acft_plus_one[1][k] = PID_Acft[1][k]
     }
 
-    const FFPID_Acft = complex_mul(H_acft, FFPID_H)
+    const FFPID_Acft = complex_mul(H_acft, FF_plus_PID_H)
 
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         H_PID_Acft_plus_one[0][k] = PID_Acft[0][k] + 1
         H_PID_Acft_plus_one[1][k] = PID_Acft[1][k]
     }
@@ -434,54 +434,61 @@ function calculate_posctrl_predicted_TF(H_acft, sample_rate, window_size) {
 
     // calculate transfer function for attitude controller with feedforward enabled (includes intermediate steps)
     var ANGP_plus_one = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         ANGP_plus_one[0][k] = Ang_P_H.H_total[0][k] + 1
         ANGP_plus_one[1][k] = Ang_P_H.H_total[1][k]
     }
-    const PID_Acft_ANGP_plus_one = complex_mul(PID_Acft, ANGP_plus_one)
-        // calculate transfer function for acceleration FF
+
+    // calculate transfer function for acceleration FF
     var s_filter = []
     s_filter.push(new feedforward(PID_rate, 0.0, 1.0))
     const s_H = evaluate_transfer_functions([s_filter], freq_max, freq_step, use_dB, unwrap_phase)
 
     // transfer function of attitude controller without feedforward
-    var Ret_att_nff_num = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
-        Ret_att_nff_num[0][k] = complex_mul(H_acft, s_H.H_total)[0][k] + PID_Acft_ANGP_plus_one[0][k]
-        Ret_att_nff_num[1][k] = complex_mul(H_acft, s_H.H_total)[1][k] + PID_Acft_ANGP_plus_one[1][k]
+    const H_acft_s = complex_mul(H_acft, s_H.H_total)
+    const H_acft_FFplusPID_AngPplusone = complex_mul(complex_mul(FF_plus_PID_H, ANGP_plus_one),H_acft)
+    var Ret_att_ff_num = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
+    for (let k=0;k<H_acft[0].length;k++) {
+        Ret_att_ff_num[0][k] = H_acft_s[0][k] + H_acft_FFplusPID_AngPplusone[0][k]
+        Ret_att_ff_num[1][k] = H_acft_s[1][k] + H_acft_FFplusPID_AngPplusone[1][k]
     }
-    // calculate transfer function for attitude controller with feedforward enabled (includes intermediate steps)
-    var PID_Acft_ANGP_plus_one_plus_one = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
-        PID_Acft_ANGP_plus_one_plus_one[0][k] = PID_Acft_ANGP_plus_one[0][k] + 1
-        PID_Acft_ANGP_plus_one_plus_one[1][k] = PID_Acft_ANGP_plus_one[1][k]
+    const H_acft_FF_AngP = complex_mul(complex_mul(H_acft, FF_H.H_total),Ang_P_H.H_total)
+    const H_PID_acft_AngP_plus_one = complex_mul(PID_Acft,ANGP_plus_one)
+    var Ret_att_ff_den = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
+    for (let k=0;k<H_acft[0].length;k++) {
+        Ret_att_ff_den[0][k] = H_acft_FF_AngP[0][k] + H_PID_acft_AngP_plus_one[0][k] + 1
+        Ret_att_ff_den[1][k] = H_acft_FF_AngP[1][k] + H_PID_acft_AngP_plus_one[1][k]
     }
 
-    const Ret_att_nff = complex_div(Ret_att_nff_num, PID_Acft_ANGP_plus_one_plus_one)
+    const Ret_att_ff = complex_div(Ret_att_ff_num, Ret_att_ff_den)
 
     // no feedforward in position controller
     const len = H_acft[0].length-1
-    const Ret_att_ff = [new Array(len).fill(1), new Array(len).fill(0)]
+    const Ret_att_nff = [new Array(len).fill(1), new Array(len).fill(0)]
     // no pilot feel in position controller
     const Ret_pilot = [new Array(len).fill(1), new Array(len).fill(0)]
 
-    // calculate transfer function for attitude Distrubance Rejection
-    var minus_one = [new Array(H_acft[0].length).fill(-1), new Array(H_acft[0].length).fill(0)]
-    const Ret_DRB = complex_div(H_PID_Acft_plus_one, PID_Acft_ANGP_plus_one_plus_one)
+    // calculate transfer function for position Distrubance Rejection
+    var Ret_DRB = complex_div(H_PID_Acft_plus_one, Ret_att_ff_den)
+    if (sid_axis == 16 || sid_axis == 17) {
+        var Ret_DRB_num = complex_mul(complex_mul(FF_plus_PID_H, Ang_P_H.H_total),H_acft)
+        for (let k=0;k<H_acft[0].length;k++) {
+            Ret_DRB_num[0][k] = Ret_DRB_num[0][k] + 1
+            Ret_DRB_num[1][k] = Ret_DRB_num[1][k]
+        }
+        Ret_DRB = complex_div(Ret_DRB_num, Ret_att_ff_den)
+    }
    
     const Ret_att_bl =  [new Array(len).fill(1), new Array(len).fill(0)]
 
     const Ret_rate_bl = [new Array(len).fill(1), new Array(len).fill(0)]
 
-    var bl_temp = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    var bl_temp1 = complex_mul(Ang_P_H.H_total, PID_Acft)
-    var bl_temp2 = H_PID_Acft_plus_one
-    for (let k=0;k<H_acft[0].length+1;k++) {
-        bl_temp[0][k] = bl_temp1[0][k] + bl_temp2[0][k]
-        bl_temp[1][k] = bl_temp1[1][k] + bl_temp2[1][k]
+    var Ret_sys_bl = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
+    for (let k=0;k<H_acft[0].length;k++) {
+        Ret_sys_bl[0][k] = H_acft_FF_AngP[0][k] + H_PID_acft_AngP_plus_one[0][k]
+        Ret_sys_bl[1][k] = H_acft_FF_AngP[1][k] + H_PID_acft_AngP_plus_one[1][k]
     }
-    const Ret_sys_bl = complex_div(bl_temp1, bl_temp2)
-
+    
     return [Ret_rate, Ret_att_ff, Ret_pilot, Ret_DRB, Ret_att_nff, Ret_att_bl, Ret_rate_bl, Ret_sys_bl]
 
 }
@@ -528,7 +535,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     FF_filter.push(new feedforward(PID_rate, get_form(param_prefix + "FF"),get_form(param_prefix + "D_FF")))
     const FF_H = evaluate_transfer_functions([FF_filter], freq_max, freq_step, use_dB, unwrap_phase)
     var FFPID_H = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         FFPID_H[0][k] = PID_H_TOT[0][k] + FF_H.H_total[0][k]
         FFPID_H[1][k] = PID_H_TOT[1][k] + FF_H.H_total[1][k]
     }
@@ -569,7 +576,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const FFPID_Acft = complex_mul(acft_fltth, FFPID_H)
     const FLTT_FFPID_Acft = complex_mul(FFPID_Acft, TGT_FILT_H)
 
-    for (let k=0;k<H_acft[0].length+1;k++) {
+    for (let k=0;k<H_acft[0].length;k++) {
         H_PID_Acft_plus_one[0][k] = PID_Acft[0][k] + 1
         H_PID_Acft_plus_one[1][k] = PID_Acft[1][k]
     }
@@ -1121,7 +1128,7 @@ function calculate_freq_resp() {
 
     var H_acft
     var coh_acft
-    if (document.getElementById('UseAttitude' + get_page_suffix()).checked && page_axis != "Vertical") {
+    if (document.getElementById('UseAttitude' + get_page_suffix()).checked && (page_axis != "Vertical" && page_axis != "Vertical-Accel")) {
         [H_acft, coh_acft] = calculate_freq_resp_from_FFT(data_set.FFT.ActInput, data_set.FFT.Att, start_index, end_index, mean_length, window_size, sample_rate)
     } else {
         [H_acft, coh_acft] = calculate_freq_resp_from_FFT(data_set.FFT.ActInput, data_set.FFT.GyroRaw, start_index, end_index, mean_length, window_size, sample_rate)
@@ -1129,7 +1136,7 @@ function calculate_freq_resp() {
 
     var H_rate
     var coh_rate
-    if (document.getElementById('UseAttitude' + get_page_suffix()).checked && page_axis != "Vertical") {
+    if (document.getElementById('UseAttitude' + get_page_suffix()).checked && (page_axis != "Vertical" && page_axis != "Vertical-Accel")) {
         [H_rate, coh_rate] = calculate_freq_resp_from_FFT(data_set.FFT.RateTgt, data_set.FFT.Att, start_index, end_index, mean_length, window_size, sample_rate)
     } else {
         [H_rate, coh_rate] = calculate_freq_resp_from_FFT(data_set.FFT.RateTgt, data_set.FFT.GyroRaw, start_index, end_index, mean_length, window_size, sample_rate)
@@ -1184,7 +1191,7 @@ function calculate_freq_resp() {
         freq_tf[k-1] = data_set.FFT.bins[k]
     }
 
-    if (document.getElementById('UseAttitude' + get_page_suffix()).checked && page_axis != "Vertical") {
+    if (document.getElementById('UseAttitude' + get_page_suffix()).checked && (page_axis != "Vertical" && page_axis != "Vertical-Accel")) {
         var loop_rate = get_form("SCHED_LOOP_RATE")
         // determine transfer function for s
         var der_filter = []
@@ -1210,8 +1217,19 @@ function calculate_freq_resp() {
     } else if (page_axis == "Vertical-Accel" || page_axis == "Vertical") {
         [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_vert_predicted_TF(H_acft_tf, sample_rate, window_size)
         if (document.getElementById('UseAttitude' + get_page_suffix()).checked) {
+            // for the vertical-accel page axis, the transfer fuction must be converted from accel/desired accel to velocity/desired accel.
+            if (page_axis == "Vertical-Accel") {
+                var loop_rate = get_form("SCHED_LOOP_RATE")
+                // determine transfer function for 1/s
+                var integrator_filter = []
+                integrator_filter.push(new PID(loop_rate, 0, 1, 0, 0, 0))
+                const integrator_H = evaluate_transfer_functions([integrator_filter], sample_rate * 0.5, sample_rate / window_size, false, false)
+
+                // multiply transfer functions by 1/s to change output from acceleration to velocity
+                H_pilot_tf = complex_mul(H_pilot_tf, integrator_H.H_total)
+            }
             var H_dummy
-            [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot, sample_rate, window_size)
+            [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_tf, sample_rate, window_size)
         } else {
             var H_dummy
             [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_pred, sample_rate, window_size)
@@ -1413,14 +1431,21 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
         heading = Array.from(log.get("ATT", "DesYaw"))
     }
     heading = heading.slice(ind1_a, ind2_a)
-    const sinhdg = Math.sin(array_mean(heading)*Math.PI/180)
-    const coshdg = Math.cos(array_mean(heading)*Math.PI/180)
+    let sinhdg_arr = new Array(heading.length).fill(0);
+    let coshdg_arr = new Array(heading.length).fill(0);
+    for (let k=0;k<heading.length;k++) {
+        sinhdg_arr[k] = Math.sin(heading[k]*Math.PI/180);
+        coshdg_arr[k] = Math.cos(heading[k]*Math.PI/180);
+    }
+    const meanhdg = Math.atan2(array_mean(sinhdg_arr),array_mean(coshdg_arr));
+    const sinhdg = Math.sin(meanhdg);
+    const coshdg = Math.cos(meanhdg);
 
     const timeSIDD = log.get("SIDD", "TimeUS")
     const ind1_s = nearestIndex(timeSIDD, t_start*1000000)
     const ind2_s = nearestIndex(timeSIDD, t_end*1000000)
 
-    console.log(array_mean(heading))
+    console.log(meanhdg*57.3)
     
     var ActInputData
     var RateTgtData
@@ -1484,6 +1509,9 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
         PSCN_TVN = PSCN_TVN.slice(ind1_n, ind2_n)
         let PSCN_VN = Array.from(log.get("PSCN", "VN"))
         PSCN_VN = PSCN_VN.slice(ind1_n, ind2_n)
+        // Desired and actual velocity signals are used instead of position signals to keep from having to 
+        // remove bias in position data.  This has no effect on the frequency response since the frequency response
+        // of actual to desired position is the same as actual to desired velocity.
         let PSCN_TPN = Array.from(log.get("PSCN", "DVN"))
         PSCN_TPN = PSCN_TPN.slice(ind1_n, ind2_n)
         let PSCN_PN = Array.from(log.get("PSCN", "VN"))
@@ -1495,6 +1523,9 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
         PSCE_TVE = PSCE_TVE.slice(ind1_e, ind2_e)
         let PSCE_VE = Array.from(log.get("PSCE", "VE"))
         PSCE_VE = PSCE_VE.slice(ind1_e, ind2_e)
+        // Desired and actual velocity signals are used instead of position signals to keep from having to 
+        // remove bias in position data.  This has no effect on the frequency response since the frequency response
+        // of actual to desired position is the same as actual to desired velocity.
         let PSCE_TPE = Array.from(log.get("PSCE", "DVE"))
         PSCE_TPE = PSCE_TPE.slice(ind1_e, ind2_e)
         let PSCE_PE = Array.from(log.get("PSCE", "VE"))
@@ -1532,12 +1563,17 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
     DRBInputData = PilotInputData
+    
     // use integrated velocity to remove bias from position data
     let intrate = new Array(RateData.length).fill(0);
     for (let k=1;k<RateData.length;k++) {
         intrate[k] = intrate[k-1] + RateData[k] / samplerate;
     }
-    DRBRespData = array_add(DRBInputData, intrate)
+    if (sid_axis == 16 || sid_axis == 17) {
+        DRBRespData = array_add(DRBInputData, RateData)
+    } else {
+        DRBRespData = array_add(DRBInputData, intrate)
+    }
 
     console.log("DRBinputData: ", DRBInputData)
     console.log("intrate: ", intrate)
@@ -1801,11 +1837,55 @@ function save_parameters() {
                 var value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
+            // for vertical accel, save the position controller params too
+            if (page_axis == "Vertical-Accel") {
+                var param_prefix
+                if (vehicle_type == "ArduPlane_VTOL") {
+                    param_prefix = "Q_P_VELZ_"
+                } else {
+                    param_prefix = "PSC_VELZ_"
+                }
+                if (name.startsWith(param_prefix)) {
+                    var value = inputs[v].value;
+                    params += name + "," + param_to_string(value) + "\n";
+                }
+            }
+            // for vertical, save the acceleration controller params too
+            if (page_axis == "Vertical") {
+                var param_prefix
+                if (vehicle_type == "ArduPlane_VTOL") {
+                    param_prefix = "Q_P_ACCZ_"
+                } else {
+                    param_prefix = "PSC_ACCZ_"
+                }
+                if (name.startsWith(param_prefix)) {
+                    var value = inputs[v].value;
+                    params += name + "," + param_to_string(value) + "\n";
+                }
+                NEF_num = document.getElementById(param_prefix + 'NEF').value
+                NTF_num = document.getElementById(param_prefix + 'NTF').value
+                if (NEF_num > 0) {
+                    if (name.startsWith("FILT" + NEF_num + "_")) {
+                        var value = inputs[v].value;
+                        params += name + "," + param_to_string(value) + "\n";
+                    }
+                }
+                if (NTF_num > 0 && NEF_num != NTF_num) {
+                    if (name.startsWith("FILT" + NTF_num + "_")) {
+                        var value = inputs[v].value;
+                        params += name + "," + param_to_string(value) + "\n";
+                    }
+                }
+                if (name.startsWith("INS_")) {
+                    var value = inputs[v].value;
+                    params += name + "," + param_to_string(value) + "\n";
+                }
+            }
             if (name.startsWith(get_angle_param_prefix())) {
                 var value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
-            if (page_axis != "Longitudinal" && page_axis != "Lateral" && page_axis != "Vertical" && page_axis != "Vertical-Accel") {
+            if (page_axis != "Longitudinal" && page_axis != "Lateral" && page_axis != "Vertical") {
                 NEF_num = document.getElementById(get_rate_param_prefix() + 'NEF').value
                 NTF_num = document.getElementById(get_rate_param_prefix() + 'NTF').value
                 if (NEF_num > 0) {
@@ -2108,7 +2188,7 @@ function get_plotted_frequency_response() {
     } else if (document.getElementById("type_Att_Ctrlr" + get_page_suffix()).checked) {
         calc_fr = calc_freq_resp.attctrl_H
         calc_fr_coh = calc_freq_resp.attctrl_coh
-        if ((sid_axis > 3 && sid_axis < 7) || (sid_axis > 9 && sid_axis < 20) ) { //|| sid_axis > 22) {
+        if ((sid_axis > 3 && sid_axis < 7) || (sid_axis > 9 && sid_axis < 18) ) { //|| sid_axis > 22) {
             show_calc = false
         }
         pred_fr = pred_freq_resp.attctrl_ff_H  // attitude controller with feedforward
@@ -2118,7 +2198,7 @@ function get_plotted_frequency_response() {
     } else if (document.getElementById("type_Rate_Ctrlr" + get_page_suffix()).checked) {
         calc_fr = calc_freq_resp.ratectrl_H
         calc_fr_coh = calc_freq_resp.ratectrl_coh
-        if (sid_axis > 9 && sid_axis < 14) {
+        if (sid_axis > 9 && sid_axis < 13) {
             show_calc = false
         }
         pred_fr = pred_freq_resp.ratectrl_H
@@ -2135,7 +2215,7 @@ function get_plotted_frequency_response() {
     } else if (document.getElementById("type_Att_Ctrlr_nff" + get_page_suffix()).checked) {
         calc_fr = calc_freq_resp.attctrl_H
         calc_fr_coh = calc_freq_resp.attctrl_coh
-        if (sid_axis < 4 || (sid_axis > 6 && sid_axis < 18) || (sid_axis > 21 && sid_axis < 24)) {
+        if (sid_axis < 4 || (sid_axis > 6 && sid_axis < 20) || (sid_axis > 21 && sid_axis < 24)) {
             show_calc = false
         }
         pred_fr = pred_freq_resp.attctrl_nff_H  // attitude controller without feedforward

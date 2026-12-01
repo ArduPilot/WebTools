@@ -822,8 +822,8 @@ const pageSections_freq_resp_plot_options = [
                                                         { tag: 'label', for: 'type_Bare_AC_POS', text: 'Attitude Controller Response' },
                                                         { tag: 'input', type: 'checkbox', id: 'UseAttitude_POS', name: 'UseAttitude' },
                                                         { tag: 'br' },
-                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_nff_POS', name: 'Control_Loop', value: 'Att_Ctrlr_nff'},
-                                                        { tag: 'label', for: 'type_Att_Ctrlr_nff_POS', text: 'Position Controller' },
+                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_POS', name: 'Control_Loop', value: 'Att_Ctrlr'},
+                                                        { tag: 'label', for: 'type_Att_Ctrlr_POS', text: 'Position Controller' },
                                                         { tag: 'br' },
                                                         { tag: 'input', type: 'radio', id: 'type_Att_DRB_POS', name: 'Control_Loop', value: 'Att_DRB' },
                                                         { tag: 'label', for: 'type_Att_DRB_POS', text: 'Position Disturbance Rejection' },
@@ -839,7 +839,7 @@ const pageSections_freq_resp_plot_options = [
                                                         { tag: 'br' },
                                                         { tag: 'input', type: 'radio', id: 'type_Rate_Ctrlr_POS', name: 'Control_Loop', value: 'Rate_Ctrlr'},
                                                         { tag: 'br' },
-                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_POS', name: 'Control_Loop', value: 'Att_Ctrlr' }
+                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_nff_POS', name: 'Control_Loop', value: 'Att_Ctrlr_nff' }
                                                     ]},
                                                     { divId: 'Options_POS_Acc', style: 'display:none', elements: [
                                                         { tag: 'input', type: 'radio', id: 'type_Bare_AC_POS_Acc', name: 'Control_Loop', value: 'Bare_AC' },
@@ -850,8 +850,8 @@ const pageSections_freq_resp_plot_options = [
                                                         { tag: 'input', type: 'radio', id: 'type_Rate_Ctrlr_POS_Acc', name: 'Control_Loop', value: 'Rate_Ctrlr'},
                                                         { tag: 'label', for: 'type_Rate_Ctrlr_POS_Acc', text: 'Acceleration Controller' },
                                                         { tag: 'br' },
-                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_nff_POS_Acc', name: 'Control_Loop', value: 'Att_Ctrlr_nff'},
-                                                        { tag: 'label', for: 'type_Att_Ctrlr_nff_POS_Acc', text: 'Position Controller' },
+                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_POS_Acc', name: 'Control_Loop', value: 'Att_Ctrlr' },
+                                                        { tag: 'label', for: 'type_Att_Ctrlr_POS_Acc', text: 'Position Controller' },
                                                         { tag: 'br' },
                                                         { tag: 'input', type: 'radio', id: 'type_Att_DRB_POS_Acc', name: 'Control_Loop', value: 'Att_DRB' },
                                                         { tag: 'label', for: 'type_Att_DRB_POS_Acc', text: 'Position Disturbance Rejection' },
@@ -859,13 +859,13 @@ const pageSections_freq_resp_plot_options = [
                                                         { tag: 'input', type: 'radio', id: 'type_Sys_Stab_POS_Acc', name: 'Control_Loop', value: 'Sys_Stab' },
                                                         { tag: 'label', for: 'type_Sys_Stab_POS_Acc', text: 'Entire System Stability' },
                                                         { tag: 'br' },
-                                                        { tag: 'input', type: 'radio', id: 'type_Pilot_Ctrlr_POS_Acc', name: 'Control_Loop', value: 'Pilot_Ctrlr' },
+                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_nff_POS_Acc', name: 'Control_Loop', value: 'Att_Ctrlr_nff'},
                                                         { tag: 'br' },
                                                         { tag: 'input', type: 'radio', id: 'type_Rate_Stab_POS_Acc', name: 'Control_Loop', value: 'Rate_Stab' },
                                                         { tag: 'br' },
                                                         { tag: 'input', type: 'radio', id: 'type_Att_Stab_POS_Acc', name: 'Control_Loop', value: 'Att_Stab' },
                                                         { tag: 'br' },
-                                                        { tag: 'input', type: 'radio', id: 'type_Att_Ctrlr_POS_Acc', name: 'Control_Loop', value: 'Att_Ctrlr' }
+                                                        { tag: 'input', type: 'radio', id: 'type_Pilot_Ctrlr_POS_Acc', name: 'Control_Loop', value: 'Pilot_Ctrlr' }
                                                     ]}
                                                 ]
                                             }
@@ -1178,9 +1178,9 @@ document.addEventListener('DOMContentLoaded', () => {
             buildDynamicContent(pageSections_freq_resp_plot_options);
             if (get_page_axis() === 'Lateral' || get_page_axis() === 'Longitudinal') {
                 document.getElementById('Options_POS').style.display = 'block';
-                document.getElementById('type_Att_Ctrlr_nff_POS').checked = true;
+                document.getElementById('type_Att_Ctrlr_POS').checked = true;
                 document.getElementById('UseAttitude_POS').style.display = 'none';
-                document.getElementById('type_Att_Ctrlr_POS').style.display = 'none';
+                document.getElementById('type_Att_Ctrlr_nff_POS').style.display = 'none';
                 document.getElementById('type_Rate_Ctrlr_POS').style.display = 'none';
                 document.getElementById('type_Pilot_Ctrlr_POS').style.display = 'none';
                 document.getElementById('type_Rate_Stab_POS').style.display = 'none';
@@ -1188,8 +1188,7 @@ document.addEventListener('DOMContentLoaded', () => {
             } else if (get_page_axis() === 'Vertical-Accel' || get_page_axis() === 'Vertical') {
                 document.getElementById('Options_POS_Acc').style.display = 'block';
                 document.getElementById('type_Rate_Ctrlr_POS_Acc').checked = true;
-                document.getElementById('UseAttitude_POS_Acc').style.display = 'block';
-                document.getElementById('type_Att_Ctrlr_POS_Acc').style.display = 'none';
+                document.getElementById('type_Att_Ctrlr_nff_POS_Acc').style.display = 'none';
                 document.getElementById('type_Pilot_Ctrlr_POS_Acc').style.display = 'none';
                 document.getElementById('type_Rate_Stab_POS_Acc').style.display = 'none';
                 document.getElementById('type_Att_Stab_POS_Acc').style.display = 'none';
