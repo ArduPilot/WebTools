@@ -281,7 +281,7 @@ async function load_param_inputs(param_doc, param_names) {
 
     }
 
-    fetch(param_doc)
+    return fetch(param_doc)
         .then((res) => {
         return res.json();
     }).then((data) => load(data));
