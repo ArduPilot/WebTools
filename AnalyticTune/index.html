@@ -97,8 +97,10 @@
 
 <p>
   <input type="button" id="calculate" value="Calculate">
-  <input type="button" id="SaveParams" value="Save Parameters" onclick="save_parameters();">
-  <button class="styleClass" onclick="document.getElementById('param_file').click()">Load Parameters</button>
+  <input type="button" id="SaveParams" value="Save Parameters" onclick="save_parameters();" disabled>
+  <button id="LoadParams" class="styleClass" disabled onclick="document.getElementById('param_file').click()">Load Parameters</button>
+  <input type="button" value="Reset to log values"
+         onclick="last_layout_key = null; document.getElementById('calculate').click();">
   <input type='file' id="param_file" style="display:none" onchange="load_parameters(this.files[0]);">
 </p>
 
@@ -1115,7 +1117,7 @@ if (dynamicContainer) {
     dynamicContainer.addEventListener('change', function(event) {
         const target = event.target;
         const id = target.id;
-        if (target.tagName !== 'INPUT') return;
+        if (target.tagName !== 'INPUT' && target.tagName !== 'SELECT') return;
 
         if (id === 'INS_HNTCH_ENABLE' || id === 'INS_HNTC2_ENABLE') {
             if (typeof update_hidden === 'function') update_hidden(id);
@@ -1134,7 +1136,16 @@ if (dynamicContainer) {
 document.addEventListener('DOMContentLoaded', () => {
     var calc_btn = document.getElementById('calculate');
     if (calc_btn) {
-        calc_btn.onclick = function() {
+        calc_btn.onclick = async function() {
+            if (!log) { alert('Load a log first'); return; }
+
+            // Same layout as last time: keep the form and any edits, just recompute
+            if (layout_key() === last_layout_key && form_exists()) {
+                calculate_freq_resp();
+                return;
+            }
+
+            const snap = (last_layout_key && form_exists()) ? snapshot_inputs() : null;
             document.getElementById('dynamic-content-container').innerHTML = '';
             buildDynamicContent(pageSections);
             if (get_page_axis() != 'Lateral' && get_page_axis() != 'Longitudinal' && get_page_axis() != 'Vertical' && get_page_axis() != 'Vertical-Accel') {
@@ -1201,14 +1212,21 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
             }
 
-            if(typeof load_param_inputs === 'function') load_param_inputs("params.json", params);
-            console.log("Parameters loaded.");
-            if(typeof load === 'function') load();
-            if(typeof update_all_hidden === 'function') update_all_hidden();
-            if(typeof setup_freq_response_plots === 'function') setup_freq_response_plots();
-            if(typeof setup_FFT_data === 'function') setup_FFT_data();
-            if(typeof axis_changed === 'function') axis_changed();
-            if(typeof calculate_freq_resp === 'function') calculate_freq_resp();
+            const layout_done = load_param_inputs("params.json", params);   // was: no variable
+            load();
+            update_all_hidden();
+            setup_freq_response_plots();
+            setup_FFT_data();
+            axis_changed();
+
+            restore_inputs(snap);     // after setup_FFT_data, before the layout copies values into selects
+            update_all_hidden();
+            last_layout_key = layout_key();
+
+            await layout_done;        // dropdowns and bitmask checkboxes now exist
+            apply_harmonic_bitmask_size();
+            set_param_buttons_enabled(true);
+            calculate_freq_resp();
         }
     }
 });
@@ -1220,10 +1238,18 @@ function readFile(e) {
     }
     let reader = new FileReader();
     reader.onload = function (e) {
-        if(typeof load_log === 'function') load_log(reader.result);
+        load_log(reader.result);
+        last_layout_key = null;
+        document.getElementById('dynamic-content-container').innerHTML = '';
+        set_param_buttons_enabled(false);
         document.title = "SysID: " + file.name;
     }
     reader.readAsArrayBuffer(file);
+}
+
+function set_param_buttons_enabled(on) {
+    document.getElementById('SaveParams').disabled = !on;
+    document.getElementById('LoadParams').disabled = !on;
 }
 </script>
 

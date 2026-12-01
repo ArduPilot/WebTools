@@ -706,17 +706,7 @@ function load_log(log_file) {
     // Use presence of raw log options param to work out if 8 or 16 harmonics are avalable
     const have_16_harmonics = get_param("INS_RAW_LOG_OPT") != null
 
-    // Read from log into HTML box
-    const HNotch_params = get_HNotch_param_names()
-    for (let i = 0; i < HNotch_params.length; i++) {
-        for (const param of Object.values(HNotch_params[i])) {
-            // Set harmonic bitmask size
-            if (param.endsWith("HMNCS")) {
-                // Although only 16 harmonic are supported the underlying param type was changed to 32bit
-                set_bitmask_size(param, have_16_harmonics ? 32 : 8)
-            }
-        }
-    }
+    harmonic_bits = have_16_harmonics ? 32 : 8
 
     if ("SIDS" in log.messageTypes) {
         sid_sets.axis = []
@@ -1792,7 +1782,7 @@ function window_size_inc(event) {
 }
 
 function save_parameters() {
-
+    if (!form_exists()) { alert("Press Calculate first"); return }
     function save_from_elements(inputs) {
         var params = "";
         var NEF_num
@@ -1851,6 +1841,7 @@ function save_parameters() {
 }
 
 async function load_parameters(file) {
+    if (!form_exists()) { alert("Press Calculate first"); return }
     var text = await file.text();
     var lines = text.split('\n');
     for (i in lines) {
@@ -1866,6 +1857,7 @@ async function load_parameters(file) {
         }
     }
     update_all_hidden();
+    calculate_freq_resp();
 }
 
 // update all hidden params, to be called at init
@@ -2427,4 +2419,58 @@ function get_page_suffix() {
         suffix = "_POS_Acc";
     }
     return suffix
+}
+
+var last_layout_key = null
+var harmonic_bits = 32
+
+function form_exists() {
+    return document.forms["params"] != null
+}
+
+// The form only depends on vehicle type and axis family
+function layout_key() {
+    const ax = get_page_axis()
+    let family = "att"                                   // Roll / Pitch / Yaw
+    if (ax == "Lateral" || ax == "Longitudinal") family = "pos"
+    else if (ax == "Vertical" || ax == "Vertical-Accel") family = "vert"
+    return get_vehicle_type() + "|" + family
+}
+
+const DISPLAY_RADIOS = ["PID_Scale", "PID_PhaseScale", "PID_feq_scale", "PID_feq_unit"]
+
+function snapshot_inputs() {
+    const snap = {}
+    document.querySelectorAll("#dynamic-content-container input, #dynamic-content-container select").forEach(el => {
+        if (!el.id) return
+        if (el.tagName == "SELECT" || el.type == "number") {
+            snap[el.id] = el.value
+        } else if (el.type == "radio" && DISPLAY_RADIOS.includes(el.name)) {
+            snap[el.id] = el.checked
+        }
+    })
+    return snap
+}
+
+function restore_inputs(snap) {
+    if (!snap) return
+    for (const id in snap) {
+        const el = document.getElementById(id)
+        if (el == null) continue
+        if (el.type == "radio") {
+            if (snap[id]) el.checked = true
+        } else if (snap[id] !== "") {
+            parameter_set_value(id, snap[id])   // also syncs bitmask checkboxes
+        }
+    }
+}
+
+function apply_harmonic_bitmask_size() {
+    for (const n of get_HNotch_param_names()) {
+        const el = document.getElementById(n.harmonics)
+        // only exists in the attitude layout, and only has data-type after the metadata layout
+        if (el != null && el.dataset.type !== undefined) {
+            set_bitmask_size(n.harmonics, harmonic_bits)
+        }
+    }
 }
