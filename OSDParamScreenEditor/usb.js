@@ -97,6 +97,17 @@ class MavlinkSerial {
         await this.writer.write(packet);
     }
 
+    // Send, failing instead of waiting forever if the serial write stalls
+    sendTimed(message, ms = 2200) {
+        let timer;
+        const timeout = new Promise((_, reject) => {
+            timer = setTimeout(() => reject(Error('Serial write timed out')), ms);
+        });
+        const sending = this.send(message);
+        sending.catch(() => {}); // a late failure after the timeout is harmless
+        return Promise.race([sending, timeout]).finally(() => clearTimeout(timer));
+    }
+
     wait(match, ms = 2200) {
         return new Promise((resolve, reject) => {
             const pending = { match, resolve, reject, timer: null };
@@ -112,8 +123,7 @@ class MavlinkSerial {
     // send() is raced against the response wait, so a stalled serial write still times out.
     async request(message, match, ms) {
         const waiting = this.wait(match, ms);
-        const sending = this.send(message);
-        sending.catch(() => {}); // a late failure after the reply arrived is harmless
+        const sending = this.sendTimed(message, ms);
         try {
             await Promise.race([sending, waiting]);
         } catch (e) {
@@ -144,7 +154,7 @@ function connected() {
 }
 
 function fromTarget(m) {
-    return m._header.srcSystem === link.targetSystem;
+    return m._header.srcSystem === link.targetSystem && m._header.srcComponent === link.targetComponent;
 }
 
 function busy(value) {
@@ -344,7 +354,7 @@ async function readFC() {
     try {
         fcParams = new Map();
         log('Reading FC parameter list (this may take 15–30 seconds)…');
-        await link.send(new mavlink20.messages.param_request_list(link.targetSystem, link.targetComponent));
+        await link.sendTimed(new mavlink20.messages.param_request_list(link.targetSystem, link.targetComponent));
         let lastCount = 0;
         let stable = Date.now();
         const start = Date.now();
