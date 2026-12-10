@@ -1635,14 +1635,12 @@ function redraw_filter_plots() {
     // Paired RATE and PID entries share parameter intervals. Their data can have
     // different gaps, so use the original test index and the selected axis's checkboxes.
     const selected_sets = selected.params.sets.map((_, i) => document.getElementById("set_selection_" + i).checked)
-    const visible_pid_sets = []
 
     // --- Enable / disable frequency-line checkboxes ---
     let has_lpf_tar = false, has_notch_tar = false
     let has_lpf_err = false, has_notch_err = false
     for (let i = 0; i < pid_entry.params.sets.length; i++) {
         if (pid_entry.sets == null || pid_entry.sets[i] == null) continue
-        if (selected_sets[i]) visible_pid_sets.push(i)
         const s = pid_entry.params.sets[i]
         if (s.Target_filter != null && s.Target_filter !== 0) has_lpf_tar = true
         if (s.Error_filter  != null && s.Error_filter  !== 0) has_lpf_err = true
@@ -1665,12 +1663,12 @@ function redraw_filter_plots() {
 
     // Build vertical-line shapes (and notch bandwidth shading) for a filter plot.
     // lpf_key / notch_key are property names in pid_entry.params.sets[i].
-    function build_filter_shapes(lpf_key, notch_key, show_lpf, show_notch) {
+    function build_filter_shapes(test_indices, lpf_key, notch_key, show_lpf, show_notch) {
         const shapes = []
         const lpf_freqs  = new Set()
         const notch_bands = new Map()
         const notch_centres = new Set()
-        for (const i of visible_pid_sets) {
+        for (const i of test_indices) {
             const s = pid_entry.params.sets[i]
             if (show_lpf) {
                 const f = s[lpf_key]
@@ -1711,11 +1709,19 @@ function redraw_filter_plots() {
 
     const fft_cache = pid_entry.filter_fft
 
-    // Use the same time bounds for both sides of the target comparison and for standalone traces.
+    // Include only FFT windows whose centers fall within the selected time range.
     const start_time = parseFloat(document.getElementById("TimeStart").value)
     const end_time = parseFloat(document.getElementById("TimeEnd").value)
-    function select_target_windows({ time, spectra }) {
+    function select_filter_windows({ time, spectra }) {
         return spectra.filter((window, i) => selected_sets[window.set_index] && time[i] >= start_time && time[i] <= end_time)
+    }
+
+    function contributing_tests(...window_groups) {
+        const tests = new Set()
+        for (const windows of window_groups) {
+            for (const { set_index } of windows) tests.add(set_index)
+        }
+        return tests
     }
 
     // These grids have the same length; the slowest covers only shared frequencies.
@@ -1748,15 +1754,15 @@ function redraw_filter_plots() {
     const hovertemplate = "<extra></extra>%{meta}<br>" + frequency_scale.hover("x") + "<br>" + amplitude_scale.hover("y")
 
     // --- Target filter plot ---
-    const pairs = select_target_windows(fft_cache.tar_paired)
+    const pairs = select_filter_windows(fft_cache.tar_paired)
     let raw_windows = [], filtered_windows = [], bins, target_status = ""
     if (pairs.length > 0) {
         bins = slowest_bins(pairs)
         raw_windows = pairs.map(pair => pair.raw)
         filtered_windows = pairs.map(pair => pair.filtered)
     } else if (selected_sets.some(Boolean)) {
-        const raw = select_target_windows(fft_cache.tar_unfiltered())
-        const filtered = select_target_windows(fft_cache.tar_filtered())
+        const raw = select_filter_windows(fft_cache.tar_unfiltered())
+        const filtered = select_filter_windows(fft_cache.tar_filtered())
         if (raw.length > 0 && filtered.length === 0) {
             raw_windows = raw
             target_status = "Only RATE has target FFT windows in this selection. No filter comparison is available."
@@ -1769,6 +1775,8 @@ function redraw_filter_plots() {
     }
     const tar_unfilt = compute_mean_spectrum(raw_windows, bins)
     const tar_filt   = compute_mean_spectrum(filtered_windows, bins)
+    // RATE alone does not show the PID filter settings.
+    const target_tests = contributing_tests(filtered_windows)
     document.getElementById("TargetFilterStatus").textContent = target_status
 
     target_filter_plot.data[0].x = tar_unfilt.x
@@ -1783,22 +1791,20 @@ function redraw_filter_plots() {
     target_filter_plot.layout.xaxis.title.text = frequency_scale.label
     target_filter_plot.layout.yaxis.title.text = amplitude_scale.label
     target_filter_plot.layout.shapes = build_filter_shapes(
-        "Target_filter", "Notch_target",
+        target_tests, "Target_filter", "Notch_target",
         tar_lpf_cb.checked, tar_notch_cb.checked)
 
     Plotly.redraw("TargetFilterPlot")
 
     // --- Target filter info ---
-    render_filter_info("TargetFilterInfo", pid_entry, visible_pid_sets, "Target_filter", "Notch_target")
+    render_filter_info("TargetFilterInfo", pid_entry, target_tests, "Target_filter", "Notch_target")
 
     // --- Error filter plot ---
-    function error_spectrum({ time, spectra }) {
-        const start = find_start_index(time)
-        const end = find_end_index(time) + 1
-        return compute_mean_spectrum(spectra.slice(start, end).filter(window => selected_sets[window.set_index]))
-    }
-    const err_unfilt = error_spectrum(fft_cache.err_unfiltered)
-    const err_filt   = error_spectrum(fft_cache.err_filtered)
+    const unfiltered_error_windows = select_filter_windows(fft_cache.err_unfiltered)
+    const filtered_error_windows = select_filter_windows(fft_cache.err_filtered)
+    const err_unfilt = compute_mean_spectrum(unfiltered_error_windows)
+    const err_filt   = compute_mean_spectrum(filtered_error_windows)
+    const error_tests = contributing_tests(unfiltered_error_windows, filtered_error_windows)
 
     error_filter_plot.data[0].x = err_unfilt.x
     error_filter_plot.data[0].y = err_unfilt.y
@@ -1812,13 +1818,13 @@ function redraw_filter_plots() {
     error_filter_plot.layout.xaxis.title.text = frequency_scale.label
     error_filter_plot.layout.yaxis.title.text = amplitude_scale.label
     error_filter_plot.layout.shapes = build_filter_shapes(
-        "Error_filter", "Notch_error",
+        error_tests, "Error_filter", "Notch_error",
         err_lpf_cb.checked, err_notch_cb.checked)
 
     Plotly.redraw("ErrorFilterPlot")
 
     // --- Error filter info ---
-    render_filter_info("ErrorFilterInfo", pid_entry, visible_pid_sets, "Error_filter", "Notch_error")
+    render_filter_info("ErrorFilterInfo", pid_entry, error_tests, "Error_filter", "Notch_error")
 }
 
 // Populate a filter-info div with LPF cut-off and optional notch parameters.
@@ -1830,7 +1836,7 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
     const sets = pid_entry.params.sets
     const prefix = pid_entry.params.prefix || ""
 
-    // Collect rows for the visible tests that have PID data.
+    // Collect rows for the tests whose PID windows contribute to this plot.
     const rows = []
     for (const i of visible_sets) {
         const set = sets[i]
