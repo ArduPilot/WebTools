@@ -551,6 +551,9 @@ function re_calc() {
     const start = performance.now()
 
     calculate()
+    if (PID_log_messages.have_data) {
+        refresh_test_selection(PID_log_messages[get_axis_index()])
+    }
 
     redraw()
 
@@ -817,6 +820,18 @@ function find_end_index(time) {
     return end_index
 }
 
+function refresh_test_selection(PID) {
+    const eligible = PID.params.sets.map((_, i) => PID.sets[i]?.FFT != null)
+    const single_test = eligible.filter(Boolean).length === 1
+    for (const [i, valid] of eligible.entries()) {
+        const checkbox = document.getElementById("set_selection_" + i)
+        // Select newly available tests and keep the user's choices for tests that still fit.
+        checkbox.checked = valid && (checkbox.disabled || checkbox.checked)
+        // A previously hidden test must remain selectable even if it is now the only valid test.
+        checkbox.disabled = !valid || (single_test && checkbox.checked)
+    }
+}
+
 function add_param_sets() {
     let fieldset = document.getElementById("test_sets")
 
@@ -867,19 +882,9 @@ function add_param_sets() {
     // Add line for each param set
     const num_sets = PID.params.sets.length
 
-    // See how many sets are valid, if only one then the checkbox is disabled
-    var valid_sets = 0
-    for (let i = 0; i < num_sets; i++) {
-        if ((PID.sets[i] == null) || (PID.sets[i].FFT == null)) {
-            continue
-        }
-        valid_sets += 1
-    }
-
     // Add line
     for (let i = 0; i < num_sets; i++) {
         const color = num_sets > 1 ? plot_default_color(i) : null
-        const valid = (PID.sets[i] != null) && (PID.sets[i].FFT != null)
 
         const set = PID.params.sets[i]
 
@@ -900,8 +905,7 @@ function add_param_sets() {
         checkbox.setAttribute('type', "checkbox")
         checkbox.setAttribute('id', "set_selection_" + i)
         checkbox.setAttribute('onchange', "update_hidden(this)")
-        checkbox.checked = valid
-        checkbox.disabled = (valid_sets == 1) || !valid
+        checkbox.disabled = true
         item.appendChild(checkbox)
 
         for (const [key, param] of Object.entries(names)) {
@@ -935,6 +939,8 @@ function add_param_sets() {
             }
         }
     }
+
+    refresh_test_selection(PID)
 
     // Enable/Disable plot types as required
 
