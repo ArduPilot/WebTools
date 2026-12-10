@@ -256,6 +256,26 @@ test('disjoint RATE and PID intervals do not appear as a filter comparison', asy
     assert.match(review.targetStatus(), /only PID/i);
 });
 
+test('mixed-rate target windows warn about apparent attenuation from aliasing', async () => {
+    const slow = time.map(t => t + 4);
+    const fast = Array.from({length: 2 * slow.length}, (_, i) => 4 + i / (2 * sampleRate));
+    const tone = times => times.map(t => 5 * Math.cos(2 * Math.PI * 40 * t));
+    const messages = copterMessages([...sine(5), ...tone(slow)], timestamps([...time, ...slow]));
+    messages.PIDR = pidMessage(radians([...sine(5), ...tone(fast)]), timestamps([...time, ...fast]));
+    const review = await loadReview(messages);
+
+    review.selectTimeRange(0, 3);
+    assert.equal(review.targetStatus(), '');
+    assertTargetPeaks(review.targetTraces, 5);
+
+    review.selectTimeRange(4, 7);
+    const [raw, filtered] = review.targetTraces;
+    const alias = sampleRate - 40;
+    assert.ok(raw.y[raw.x.indexOf(alias)] > 4.99);
+    assert.ok(filtered.y[filtered.x.indexOf(alias)] < 0.001);
+    assert.match(review.targetStatus(), /different logging rates.*aliasing.*do not use.*attenuation/i);
+});
+
 function quadPlaneMessages() {
     const vtolTarget = sine(5);
     return {

@@ -78,6 +78,7 @@ This graph shows the effect of the **target filters** (`FLTT` and `NTF` under `A
 
 The target comparison uses only FFT windows where both messages cover the same time interval within a selected test.
 Both spectra use the same window duration at their native logging rates and show only frequencies supported by both streams.
+If the streams require different sample counts for that duration, the plot warns that aliasing can make their spectra differ even with filters off. Use logs with matching RATE and PID sampling rates to assess target filter attenuation.
 If only one stream has usable windows in the selection, its spectrum is shown on its own with a notice.
 
 ### Rate PID Error Filters *(Copter and QuadPlane VTOL)*
