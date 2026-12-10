@@ -11,6 +11,18 @@ const time = Array.from({length: 192}, (_, i) => i / sampleRate);
 const TimeUS = time.map(t => t * 1e6);
 const sine = (amplitude, times = time) => times.map(t => amplitude * Math.sin(2 * Math.PI * frequency * t));
 
+test('PIDReview links directly to its notch analysis logging instructions', () => {
+    const directory = join(__dirname, '..', 'PIDReview');
+    const page = readFileSync(join(directory, 'index.html'), 'utf8');
+    const readme = readFileSync(join(directory, 'Readme.md'), 'utf8');
+    const anchor = 'logging-for-notch-analysis';
+
+    assert.ok(page.includes(`/PIDReview/Readme.md#${anchor}"`), 'the page should link directly to the logging guide');
+    const headings = Array.from(readme.matchAll(/^#{1,6} (.+)$/gm), ([, heading]) =>
+        heading.trim().toLowerCase().replaceAll(' ', '-'));
+    assert.ok(headings.includes(anchor), 'the link must resolve to a heading in the guide');
+});
+
 function rateMessage(RDes, timeUs = TimeUS) {
     const zero = timeUs.map(() => 0);
     return {TimeUS: timeUs, RDes, R: zero, ROut: zero, AOut: zero};

@@ -9,6 +9,16 @@ When PID messages are unavailable, the tool can fall back to the less detailed `
 `RATE` logging is enabled by default.
 Without either usable PID or RATE messages, the tool will have no data to analyse.
 
+### Logging for notch analysis
+
+On ArduCopter without the fast rate thread, enabling **PID** alone can record PID messages at just 10 Hz. That gives an FFT limit of 5 Hz, below the documented notch center range.
+To log both `RATE` and the rate PID messages faster, enable **Fast Attitude** (bit 0) as well as **PID** (bit 12) in `LOG_BITMASK`, keeping your other logging bits set. Without the fast rate thread, this normally logs both streams at the main loop rate.
+
+After loading the log, choose the test and time range, set the frequency unit to **Hz**, and click **Calculate** if needed. Check that both traces in the filter plot extend past the upper edge of the notch band. Use the last data point on each trace; the plot axis or shaded band can extend beyond the measured data.
+The upper edge is `center + center / (2 × Q)`. For example, an 80 Hz notch with Q=4 spans 70–90 Hz, so each stream used for the comparison needs to be logged above 180 Hz. The target plot is limited by the slower of `RATE` and PID; the error plot uses PID only.
+
+If the traces stop short of the band, check for logging limits such as `LOG_FILE_RATEMAX` on file logs and record a new log at a sufficient rate. Changing the FFT window size changes frequency resolution, but does not raise the maximum frequency.
+
 ## Supported vehicles
 
 | Vehicle | Axes / controllers |
