@@ -254,8 +254,8 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
         Rate PID target filters
         <img id="TT_PID_TargetFilters" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
             data-tippy-content="
-    Compares the unfiltered rate target (from RATE log message, e.g. RDes) with the filtered target seen by the PID controller (e.g. PIDR.Tar).
-    Shows the effect of the target filters (ATC_RAT_xxx_FLTT and ATC_RAT_xxx_NTF).
+    Compares the unfiltered rate target (e.g. RATE.RDes) with the filtered target from the same controller (e.g. PIDR.Tar on Copter or PIQR.Tar on QuadPlane VTOL).
+    Shows the effect of the target low-pass and notch filters (FLTT and NTF).
     " />
     </h2>
 </td></tr></table>
@@ -265,12 +265,12 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
     <input type="checkbox" id="Tar_ShowLPF" onchange="redraw_filter_plots()" disabled>
     <label for="Tar_ShowLPF">Show LPF</label>
     <img id="TT_Tar_ShowLPF" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
-        data-tippy-content="Draw a vertical line at the 1st-order LPF cut-off frequency (ATC_RAT_xxx_FLTT). Only available when the cut-off frequency is non-zero." />
+        data-tippy-content="Draw a vertical line at the 1st-order LPF cut-off frequency (FLTT). Only available when the cut-off frequency is non-zero." />
     &nbsp;&nbsp;
     <input type="checkbox" id="Tar_ShowNotch" onchange="redraw_filter_plots()" disabled>
     <label for="Tar_ShowNotch">Show notch</label>
     <img id="TT_Tar_ShowNotch" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
-        data-tippy-content="Draw a vertical line at the notch filter center frequency (FILTn_NOTCH_FREQ indexed by ATC_RAT_xxx_NTF). Only available when the notch filter index is non-zero." />
+        data-tippy-content="Draw a vertical line at the notch filter center frequency (FILTn_NOTCH_FREQ indexed by NTF). Only available when the notch filter index is non-zero." />
 </div>
 <div id="TargetFilterInfo" style="margin: 4px 0 14px 50px; font-size: 13px; color: #333;"></div>
 
@@ -279,8 +279,8 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
         Rate PID error filters
         <img id="TT_PID_ErrorFilters" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
             data-tippy-content="
-    Compares the unfiltered PID error (Tar - Act, before error filters) with the filtered error used by the PID controller (e.g. PIDR.Err).
-    Shows the effect of the error filters (ATC_RAT_xxx_FLTE and ATC_RAT_xxx_NEF).
+    Compares the unfiltered PID error (Tar - Act) with the filtered error used by the same controller (e.g. PIDR.Err on Copter or PIQR.Err on QuadPlane VTOL).
+    Shows the effect of the error low-pass and notch filters (FLTE and NEF).
     " />
     </h2>
 </td></tr></table>
@@ -290,12 +290,12 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
     <input type="checkbox" id="Err_ShowLPF" onchange="redraw_filter_plots()" disabled>
     <label for="Err_ShowLPF">Show LPF</label>
     <img id="TT_Err_ShowLPF" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
-        data-tippy-content="Draw a vertical line at the 1st-order LPF cut-off frequency (ATC_RAT_xxx_FLTE). Only available when the cut-off frequency is non-zero." />
+        data-tippy-content="Draw a vertical line at the 1st-order LPF cut-off frequency (FLTE). Only available when the cut-off frequency is non-zero." />
     &nbsp;&nbsp;
     <input type="checkbox" id="Err_ShowNotch" onchange="redraw_filter_plots()" disabled>
     <label for="Err_ShowNotch">Show notch</label>
     <img id="TT_Err_ShowNotch" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
-        data-tippy-content="Draw a vertical line at the notch filter center frequency (FILTn_NOTCH_FREQ indexed by ATC_RAT_xxx_NEF). Only available when the notch filter index is non-zero." />
+        data-tippy-content="Draw a vertical line at the notch filter center frequency (FILTn_NOTCH_FREQ indexed by NEF). Only available when the notch filter index is non-zero." />
 </div>
 <div id="ErrorFilterInfo" style="margin: 4px 0 14px 50px; font-size: 13px; color: #333;"></div>
 
