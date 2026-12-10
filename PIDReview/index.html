@@ -42,7 +42,8 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
     <b>Note:</b> For the full set of PID data, the <b>PID</b> bit of the <code>LOG_BITMASK</code> parameter must be set.
     In <i>Mission Planner</i> this is found under <i>CONFIG &gt; Full Parameter List</i>.
     In <i>ArduPilot methodic configurator</i> this is done automatically when <a href="https://ardupilot.github.io/MethodicConfigurator/TUNING_GUIDE_ArduCopter#842-pid-notch-tuning">tuning the PID notch filters</a>.
-    Without this bit set, the tool can use less detailed <code>RATE</code> messages where supported; some features will be unavailable.
+    For ArduCopter notch analysis, also enable <b>Fast Attitude</b> and <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md#logging-for-notch-analysis">check the recorded frequency range</a>.
+    Without the <b>PID</b> bit set, the tool can use less detailed <code>RATE</code> messages where supported; some features will be unavailable.
 </p>
 </td></tr></table>
 
