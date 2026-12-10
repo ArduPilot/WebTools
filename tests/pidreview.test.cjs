@@ -267,6 +267,43 @@ test('filter spectra keep the same tone at its true frequency across logging rat
         'selecting just the faster batch should restore its full frequency range');
 });
 
+for (const [firstRate, secondRate] of [[sampleRate, 2 * sampleRate], [2 * sampleRate, sampleRate]]) {
+    test(`filter spectra preserve the tone through a continuous ${firstRate} to ${secondRate} Hz logging rate change`, async () => {
+        const first = Array.from({length: 258}, (_, i) => i / firstRate);
+        const second = first.map((_, i) => first.at(-1) + (i + 1) / secondRate);
+        const times = [...first, ...second];
+        const messages = copterMessages(sine(5, times), timestamps(times));
+        messages.PIDR.Err = messages.PIDR.Tar;
+        const review = await loadReview(messages);
+
+        function assertSpectra(rate) {
+            for (const trace of [...review.targetTraces, ...review.errorTraces]) {
+                const peak = Math.max(...trace.y);
+                const peakFrequency = trace.x[trace.y.indexOf(peak)];
+                assert.ok(Math.abs(peakFrequency - frequency) < 0.01, `expected a peak at ${frequency} Hz, got ${peakFrequency} Hz`);
+                assert.ok(Math.abs(peak - 5) < 0.01, `expected 5 deg/s at the peak, got ${peak}`);
+                assert.ok(Math.abs(trace.x.at(-1) - rate / 2) < 0.01, `expected Nyquist limit at ${rate / 2} Hz`);
+                assert.ok(Math.abs(trace.x[1] - rate / sampleRate) < 0.01, 'expected frequency bins at the selected rate');
+            }
+        }
+
+        assertSpectra(sampleRate);
+        review.selectTimeRange(first[0], first.at(-1));
+        assertSpectra(firstRate);
+        review.selectTimeRange(second[0], second.at(-1));
+        assertSpectra(secondRate);
+    });
+}
+
+test('a brief change in sample spacing does not interrupt the filter spectra', async () => {
+    const times = slowTimes.map((t, i) => t + (i === 64 ? 0.8 / sampleRate : 0));
+    const review = await loadReview(copterMessages(sine(5, times), timestamps(times)));
+
+    // This window spans the late sample and the short interval that follows it.
+    review.selectTimeRange(1, 1.02);
+    assertTargetPeaks(review.targetTraces, 5);
+});
+
 test('filter time selection still finds a transient after a different logging rate is added', async () => {
     const transient = sine(5, slowTimes).map((value, i) => slowTimes[i] < 1 ? value : 0);
     const reference = await loadReview(copterMessages(transient, timestamps(slowTimes)));

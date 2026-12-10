@@ -2048,13 +2048,13 @@ function get_PID_param_names(prefix) {
     }
 }
 
-// Split use the given time array to return split points in log data
-// Split at any change in parameters
-// Split at any dropped data
+// Split log data at parameter changes, gaps and sustained changes in logging rate.
 function split_into_batches(PID_log_messages, index, time) {
 
     const batches = []
     const len = time.length
+    const cadence_intervals = 8
+    const cadence_ratio = 1.2
 
     // Record start and end time
     PID_log_messages[index].start_time = time[0]
@@ -2073,6 +2073,26 @@ function split_into_batches(PID_log_messages, index, time) {
         batches.push({ param_set, sample_rate, batch_start, batch_end })
     }
 
+    function starts_new_cadence(j, interval, previous_interval, end_time) {
+        const faster_limit = previous_interval / cadence_ratio
+        const slower_limit = previous_interval * cadence_ratio
+        if (!(interval > 0 && previous_interval > 0) || (interval >= faster_limit && interval <= slower_limit)) {
+            return false
+        }
+
+        // Confirm several similar intervals on the same side of the old cadence.
+        // This lets us split at the first change without treating a late sample as a new rate.
+        const slower = interval > slower_limit
+        const min = slower ? Math.max(slower_limit, interval / cadence_ratio) : interval / cadence_ratio
+        const max = slower ? interval * cadence_ratio : Math.min(faster_limit, interval * cadence_ratio)
+        for (let k = j + 1; k < j + cadence_intervals; k++) {
+            if (k >= len || time[k] >= end_time) return false
+            const next_interval = time[k] - time[k - 1]
+            if (next_interval < min || next_interval > max) return false
+        }
+        return true
+    }
+
     let j = 0
     for (const [param_set, { start_time, end_time }] of PID_log_messages[index].params.sets.entries()) {
         // Skip samples between the first and last changes of a grouped retune.
@@ -2080,8 +2100,13 @@ function split_into_batches(PID_log_messages, index, time) {
         let batch_start = j
         for (; j < len && time[j] < end_time; j++) {
             const count = j - batch_start
+            if (count === 0) continue
+            const interval = time[j] - time[j - 1]
             // Split when a sample gap exceeds five times the running average.
-            if (count > 0 && (time[j] - time[j - 1]) * count > (time[j] - time[batch_start]) * 5) {
+            const gap = interval * count > (time[j] - time[batch_start]) * 5
+            const rate_change = !gap && count > cadence_intervals &&
+                starts_new_cadence(j, interval, (time[j - 1] - time[batch_start]) / (count - 1), end_time)
+            if (gap || rate_change) {
                 add_batch(param_set, batch_start, j)
                 batch_start = j
             }
