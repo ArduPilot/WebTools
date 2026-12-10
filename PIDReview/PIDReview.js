@@ -727,7 +727,8 @@ function calculate_filter_ffts() {
                 time.push(slow.time[start + window_size / 2])
                 spectra.push({ raw: raw_is_slower ? slow_spectrum : fast_spectrum,
                                filtered: raw_is_slower ? fast_spectrum : slow_spectrum,
-                               bins: slow_spectrum.bins, set_index: raw.set_index })
+                               bins: slow_spectrum.bins, set_index: raw.set_index,
+                               different_rates: fast_count !== window_size })
             }
 
             // Both batches may overlap another batch on the opposite side; advance past the earlier end.
@@ -1776,6 +1777,9 @@ function redraw_filter_plots() {
         bins = slowest_bins(pairs)
         raw_windows = pairs.map(pair => pair.raw)
         filtered_windows = pairs.map(pair => pair.filtered)
+        if (pairs.some(pair => pair.different_rates)) {
+            target_status = "RATE and PID have different logging rates in this selection. Aliasing can make the spectra differ even with filters off. Do not use this overlay to measure attenuation."
+        }
     } else if (selected_sets.some(Boolean)) {
         const raw = select_filter_windows(fft_cache.tar_unfiltered())
         const filtered = select_filter_windows(fft_cache.tar_filtered())
