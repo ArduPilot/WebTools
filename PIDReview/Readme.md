@@ -84,7 +84,8 @@ This graph shows the effect of the **error filters** (`FLTE` and `NEF` under the
 On QuadPlane, select a VTOL PID axis or its matching RATE axis. The filter comparisons are unavailable for fixed-wing PID axes.
 Both filter plots share the same frequency axis zoom/pan as the main FFT plot.
 If the logging rate changes, each spectrum stops at half the lowest logging rate used in its average.
-Use the **Tests** checkboxes to choose which tests contribute to the spectra, filter markers and settings shown below the plots.
+Use **Start / End** and the **Tests** checkboxes to choose which windows contribute to the filter spectra. The window's center must fall inside the selected time range.
+The filter markers and settings below a plot describe only the tests whose PID windows contribute to that plot.
 Changing the frequency, Q or attenuation of a notch used by the controller starts a new test, even when the notch slot stays the same.
 
 ### Step Response *(Roll / Pitch / Yaw axes only)*
