@@ -6,11 +6,6 @@
 var DataflashParser
 const import_done = import('../modules/JsDataflashParser/parser.js').then((mod) => { DataflashParser = mod.default });
 
-const US2S = 1 / 1000000
-function TimeUS_to_seconds(TimeUS) {
-    return array_scale(Array.from(TimeUS), US2S)
-}
-
 // Slider maps to log10(q); keep in sync with index.html range min/max.
 function slider_to_q(v) { return Math.pow(10, parseFloat(v)) }
 

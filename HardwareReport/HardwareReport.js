@@ -2734,12 +2734,6 @@ function add_warning(image, content) {
     content_cell.appendChild(content)
 }
 
-// micro seconds to seconds helpers
-const US2S = 1 / 1000000
-function TimeUS_to_seconds(TimeUS) {
-    return array_scale(TimeUS, US2S)
-}
-
 let params = {}
 let defaults = {}
 async function load_log(log_file) {

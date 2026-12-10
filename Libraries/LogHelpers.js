@@ -1,5 +1,12 @@
 // Useful functions that are used by multiple tools
 
+const US2S = 1 / 1000000
+
+// Return log timestamps in seconds as a plain array, even for typed input.
+function TimeUS_to_seconds(TimeUS) {
+    return array_scale(TimeUS, US2S)
+}
+
 // Get firmware version and board details
 function get_version_and_board(log) {
 

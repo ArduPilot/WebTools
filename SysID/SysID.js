@@ -247,12 +247,6 @@ function setup_flight_data_plot() {
     })
 }
 
-// micro seconds to seconds helpers
-const US2S = 1 / 1000000
-function TimeUS_to_seconds(TimeUS) {
-    return array_scale(TimeUS, US2S)
-}
-
 // Load a new log
 let log
 function load(log_file) {

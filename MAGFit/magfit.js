@@ -1764,12 +1764,6 @@ async function load(log_file) {
         return
     }
 
-    // micro seconds to seconds helpers
-    const US2S = 1 / 1000000
-    function TimeUS_to_seconds(TimeUS) {
-        return array_scale(TimeUS, US2S)
-    }
-
     // Plot flight data from log
     if ("ATT" in log.messageTypes) {
         const ATT_time = TimeUS_to_seconds(log.get("ATT", "TimeUS"))
