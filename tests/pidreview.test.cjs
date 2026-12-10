@@ -35,20 +35,35 @@ async function loadReview(messages) {
         get(name, field) { return field === undefined ? messages[name] : messages[name][field]; }
     }
 
-    const elements = new Map([
-        ['FFTWindow_size', {value: sampleRate}],
-        ['Tar_ShowNotch', {disabled: true}],
-        ['Err_ShowNotch', {disabled: true}],
-    ]);
+    const elements = new Map();
+    function createElement() {
+        return {
+            style: {}, children: [],
+            appendChild(child) { this.children.push(child); },
+            replaceChildren(...children) { this.children = children; },
+            setAttribute(name, value) {
+                this[name] = value;
+                if (name === 'id') elements.set(value, this);
+            },
+        };
+    }
     const context = vm.createContext({
         FFTJS, ParsedLog, performance,
-        Plotly: {redraw() {}},
+        Plotly: {redraw() {}, purge() {}, newPlot() {}},
+        plot_default_color: () => '#000000',
         open_in_update() {},
-        document: {getElementById(id) {
-            if (!elements.has(id)) elements.set(id, {style: {}, replaceChildren() {}});
-            return elements.get(id);
-        }},
+        document: {
+            createElement, createTextNode: text => text,
+            getElementById(id) {
+                if (!elements.has(id)) elements.set(id, createElement());
+                return elements.get(id);
+            },
+        },
     });
+    context.document.getElementById('FFTWindow_size').value = sampleRate;
+    for (const id of ['Tar_ShowLPF', 'Err_ShowLPF', 'Tar_ShowNotch', 'Err_ShowNotch']) {
+        context.document.getElementById(id).disabled = true;
+    }
     const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
     for (const file of ['Libraries/Array_Math.js', 'Libraries/fft.js', 'Libraries/LogHelpers.js']) {
         vm.runInContext(read(file), context, {filename: file});
@@ -60,6 +75,7 @@ async function loadReview(messages) {
     vm.runInContext(source, context, {filename: file});
     for (const plot of [context.TimeInputs, context.TimeOutputs, context.fft_plot, context.step_plot, context.Spectrogram]) {
         plot.data = [];
+        plot.layout = {};
     }
     context.flight_data.data = Array.from({length: 4}, () => ({}));
     for (const plot of [context.target_filter_plot, context.error_filter_plot]) {
@@ -68,21 +84,30 @@ async function loadReview(messages) {
     }
     context.frequency_scale = context.fft_frequency_scale(false, false);
     context.amplitude_scale = context.fft_amplitude_scale(false, false);
-    context.setup_axis = context.redraw_filter_plots;
+    context.link_plots = () => {};
+    context.redraw = context.redraw_filter_plots;
     await context.load(new ArrayBuffer(0));
 
     return {
         targetTraces: context.target_filter_plot.data,
+        errorTraces: context.error_filter_plot.data,
         filterLayouts: {target: context.target_filter_plot.layout, error: context.error_filter_plot.layout},
+        filterInfo: plot => elements.get(plot === 'target' ? 'TargetFilterInfo' : 'ErrorFilterInfo').innerHTML,
         filtersVisible: () => elements.get('FilterPlotsSection').style.display !== 'none',
+        setTestVisible(testNumber, visible) {
+            const checkbox = elements.get(`set_selection_${testNumber - 1}`);
+            assert.ok(checkbox && !checkbox.disabled, `Test ${testNumber} should be selectable`);
+            checkbox.checked = visible;
+            context.update_hidden(checkbox);
+        },
         selectTimeRange(start, end) {
             elements.get('TimeStart').value = start;
             elements.get('TimeEnd').value = end;
-            context.setup_axis();
+            context.redraw();
         },
         showPSD() {
             context.amplitude_scale = context.fft_amplitude_scale(false, true);
-            context.setup_axis();
+            context.redraw();
         },
         selectAxis(axis) {
             const id = `type_${axis}`;
@@ -203,4 +228,129 @@ test('target and error plots shade a 20 Hz band around an 80 Hz notch with Q=4',
         assert.deepEqual([band?.x0, band?.x1], [70, 90], `${plot} notch band`);
         assert.deepEqual([center?.x0, center?.x1], [80, 80], `${plot} notch center`);
     }
+});
+
+function twoFilterTests(initial, later) {
+    const run = Array.from({length: 193}, (_, i) => i / sampleRate);
+    const times = [...run, ...run.map(t => t + 4)];
+    const messages = copterMessages([...sine(4, run), ...sine(12, run)], timestamps(times));
+    messages.PIDR.Err = messages.PIDR.Tar;
+    const changes = [...Object.entries(initial).map(([name, value]) => [0, name, value]),
+                     ...Object.entries(later).map(([name, value]) => [3.5e6, name, value])];
+    messages.PARM = {
+        TimeUS: changes.map(([timestamp]) => timestamp),
+        Name: changes.map(([, name]) => name),
+        Value: changes.map(([, , value]) => value),
+    };
+    return messages;
+}
+
+function filterLines(review, plot) {
+    return Array.from(review.filterLayouts[plot].shapes.filter(shape => shape.type === 'line'), shape => shape.x0);
+}
+
+test('PID and RATE test checkboxes update both filter spectra, markers and details', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_FLTE: 11, ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1,
+        FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT2_NOTCH_FREQ: 24, FILT2_NOTCH_Q: 4,
+    }, {ATC_RAT_RLL_FLTT: 20, ATC_RAT_RLL_FLTE: 21, ATC_RAT_RLL_NTF: 2, ATC_RAT_RLL_NEF: 2}));
+
+    for (const axis of ['PIDR', 'RATE_R']) {
+        review.selectAxis(axis);
+        assertTargetPeaks(review.targetTraces, 8);
+        review.setTestVisible(2, false);
+
+        assertTargetPeaks(review.targetTraces, 4);
+        for (const trace of review.errorTraces) {
+            assert.ok(Math.abs(trace.y[trace.x.indexOf(frequency)] - 4) < 0.01, `${axis} error spectrum`);
+        }
+        assert.deepEqual(filterLines(review, 'target'), [10, 16]);
+        assert.deepEqual(filterLines(review, 'error'), [11, 16]);
+        for (const plot of ['target', 'error']) {
+            assert.match(review.filterInfo(plot), /FILT1_NOTCH_FREQ = 16\.0 Hz/);
+            assert.doesNotMatch(review.filterInfo(plot), /FILT2/);
+        }
+
+        review.setTestVisible(1, false);
+        for (const trace of [...review.targetTraces, ...review.errorTraces]) {
+            assert.equal(trace.x.length, 0);
+            assert.equal(trace.y.length, 0);
+        }
+        for (const plot of ['target', 'error']) {
+            assert.equal(review.filterLayouts[plot].shapes.length, 0);
+            assert.equal(review.filterInfo(plot), '');
+        }
+
+        review.setTestVisible(2, true);
+        assertTargetPeaks(review.targetTraces, 12);
+        assert.deepEqual(filterLines(review, 'target'), [20, 24]);
+        assert.deepEqual(filterLines(review, 'error'), [21, 24]);
+    }
+});
+
+test('existing tests show the notch settings logged for each interval', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1,
+        FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT1_NOTCH_ATT: 20,
+    }, {ATC_RAT_RLL_FLTT: 20, FILT1_NOTCH_FREQ: 24, FILT1_NOTCH_Q: 4, FILT1_NOTCH_ATT: 40}));
+
+    assert.deepEqual(filterLines(review, 'target'), [10, 20, 16, 24]);
+    assert.deepEqual(filterLines(review, 'error'), [16, 24]);
+    for (const [hidden, freq, q, attenuation, band] of [[2, 16, 2, 20, [12, 20]], [1, 24, 4, 40, [21, 27]]]) {
+        review.setTestVisible(hidden === 1 ? 2 : 1, true);
+        review.setTestVisible(hidden, false);
+        for (const plot of ['target', 'error']) {
+            const rect = review.filterLayouts[plot].shapes.find(shape => shape.type === 'rect');
+            assert.deepEqual([rect?.x0, rect?.x1], band);
+            const info = review.filterInfo(plot);
+            assert.ok(info.includes(`FILT1_NOTCH_FREQ = ${freq}.0 Hz`));
+            assert.ok(info.includes(`FILT1_NOTCH_Q = ${q}.00`));
+            assert.ok(info.includes(`FILT1_NOTCH_ATT = ${attenuation}.0 dB`));
+        }
+    }
+});
+
+test('changing Q on the same notch slot creates a new test and preserves both bandwidths', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_NTF: 1, FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2,
+    }, {FILT1_NOTCH_Q: 4}));
+
+    review.setTestVisible(2, false);
+    assertTargetPeaks(review.targetTraces, 4);
+    assert.match(review.filterInfo('target'), /FILT1_NOTCH_Q = 2\.00/);
+    review.setTestVisible(2, true);
+    const bands = review.filterLayouts.target.shapes.filter(shape => shape.type === 'rect');
+    assert.deepEqual(Array.from(bands, shape => [shape.x0, shape.x1]), [[12, 20], [14, 18]]);
+});
+
+test('a RATE test keeps its own windows when its paired PID skips that interval', async () => {
+    const run = (start, count) => Array.from({length: count}, (_, i) => start + i / sampleRate);
+    const first = run(0, 193);
+    const retune = run(4, 16);
+    const middle = run(4.25, 64);
+    const last = run(5.25, 193);
+    const messages = copterMessages([...sine(4, first), ...sine(12, last)], timestamps([...first, ...last]));
+    messages.RATE = rateMessage([...sine(4, first), ...sine(200, retune), ...sine(8, middle), ...sine(12, last)],
+        timestamps([...first, ...retune, ...middle, ...last]));
+    messages.PARM = {
+        TimeUS: [0, 0, 0, 0, 3.5e6, 4.25e6, 5.25e6],
+        Name: ['ATC_RAT_RLL_NTF', 'FILT1_NOTCH_FREQ', 'FILT1_NOTCH_Q', 'FILT1_NOTCH_ATT',
+               'FILT1_NOTCH_Q', 'FILT1_NOTCH_ATT', 'FILT1_NOTCH_Q'],
+        Value: [1, 16, 2, 20, 4, 40, 8],
+    };
+    const review = await loadReview(messages);
+    review.selectAxis('RATE_R');
+    review.setTestVisible(1, false);
+    review.setTestVisible(3, false);
+
+    const [raw, filtered] = review.targetTraces;
+    const peak = raw.y[raw.x.indexOf(frequency)];
+    assert.ok(Math.abs(peak - 8) < 0.01, `expected only the middle RATE test, got ${peak} deg/s`);
+    for (const trace of [filtered, ...review.errorTraces]) assert.equal(trace.x.length, 0);
+    assert.deepEqual(filterLines(review, 'target'), []);
+
+    review.setTestVisible(3, true);
+    review.setTestVisible(2, false);
+    assertTargetPeaks(review.targetTraces, 12);
+    assert.match(review.filterInfo('target'), /FILT1_NOTCH_Q = 8\.00/);
 });
