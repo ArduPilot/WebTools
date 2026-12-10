@@ -1621,9 +1621,10 @@ function redraw_filter_plots() {
                            line: { color: 'rgba(30,120,255,0.75)', dash: 'dash', width: 1.5 } })
         }
         for (const [f, q] of notch_data) {
-            const bw    = f / Math.max(q, 0.01)
-            const x_lo  = frequency_scale.fun([Math.max(f - bw, 0.01)])[0]
-            const x_hi  = frequency_scale.fun([f + bw])[0]
+            // The configured bandwidth is f / q across both sides of the centre.
+            const half_bw = f / (2 * Math.max(q, 0.01))
+            const x_lo  = frequency_scale.fun([Math.max(f - half_bw, 0.01)])[0]
+            const x_hi  = frequency_scale.fun([f + half_bw])[0]
             const x_ctr = frequency_scale.fun([f])[0]
             // Grey band covering the notch bandwidth
             shapes.push({ type: 'rect', x0: x_lo, x1: x_hi, y0: 0, y1: 1, yref: 'paper',
