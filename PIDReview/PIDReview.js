@@ -1865,6 +1865,7 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
 
     // Collect rows for the tests whose PID windows contribute to this plot.
     const rows = []
+    let has_logged_notch = false
     for (const i of visible_sets) {
         const set = sets[i]
         const lpf_val    = set[lpf_key]
@@ -1890,9 +1891,10 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
             } else if (fp.NOTCH_FREQ == null) {
                 html += "Notch frequency was not logged for this interval"
             } else {
+                has_logged_notch = true
                 const q = fp.NOTCH_Q != null ? fp.NOTCH_Q.toFixed(2) : "?"
                 const att = fp.NOTCH_ATT != null ? fp.NOTCH_ATT.toFixed(1) + " dB" : "?"
-                html += `FILT${n}_NOTCH_FREQ = ${fp.NOTCH_FREQ.toFixed(1)} Hz, &nbsp;`
+                html += `Logged notch configuration: FILT${n}_NOTCH_FREQ = ${fp.NOTCH_FREQ.toFixed(1)} Hz, &nbsp;`
                 html += `FILT${n}_NOTCH_Q = ${q}, &nbsp;`
                 html += `FILT${n}_NOTCH_ATT = ${att}`
             }
@@ -1911,6 +1913,9 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
         if (!all_same && row.label) out += `<b>${row.label}:</b> `
         out += row.html
         if (!all_same) out += "<br>"
+    }
+    if (has_logged_notch) {
+        out += "<p>The shaded band shows the logged configuration. After an edit to Q or attenuation alone, ArduPilot may keep the previous coefficients until the center frequency or controller sample rate changes.</p>"
     }
     el.innerHTML = out
 }
