@@ -614,6 +614,22 @@ test('changing Q on the same notch slot creates a new test and preserves both ba
     assert.deepEqual(Array.from(bands, shape => [shape.x0, shape.x1]), [[12, 20], [14, 18]]);
 });
 
+for (const [field, value, displayed] of [['NOTCH_Q', 4, '4.00'], ['NOTCH_ATT', 30, '30.0 dB']]) {
+    test(`a ${field} edit alone is presented as logged configuration, not a verified active notch`, async () => {
+        const review = await loadReview(twoFilterTests({
+            ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1,
+            FILT1_TYPE: 1, FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT1_NOTCH_ATT: 40,
+        }, {[`FILT1_${field}`]: value}));
+        review.selectTimeRange(4, 7);
+        for (const plot of ['target', 'error']) {
+            const info = review.filterInfo(plot);
+            assert.ok(info.includes(`FILT1_${field} = ${displayed}`));
+            assert.match(info, /logged notch configuration/i);
+            assert.match(info, /Q or attenuation.*previous coefficients.*center frequency or controller sample rate/i);
+        }
+    });
+}
+
 test('a RATE test keeps its own windows when its paired PID skips that interval', async () => {
     const run = (start, count) => Array.from({length: count}, (_, i) => start + i / sampleRate);
     const first = run(0, 193);

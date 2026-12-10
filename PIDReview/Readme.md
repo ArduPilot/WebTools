@@ -99,6 +99,7 @@ Each filter spectrum stops at half the lowest logging rate used in its average.
 Use **Start / End** and the **Tests** checkboxes to choose which windows contribute to the filter spectra. The window's center must fall inside the selected time range.
 The filter markers and settings below a plot describe only the tests whose PID windows contribute to that plot.
 Changing the slot type, frequency, Q or attenuation of a selected notch starts a new test, even when its slot number stays the same. The plots leave the band unmarked if the slot was not configured as a notch or its frequency was not yet known.
+The band describes the logged configuration. If only Q or attenuation changes, ArduPilot may keep using the previous filter coefficients until the notch center frequency or controller sample rate changes. The new test boundary marks the parameter edit; it does not establish when the new coefficients took effect.
 
 ### Step Response *(Roll / Pitch / Yaw axes only)*
 
