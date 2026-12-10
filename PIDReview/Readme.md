@@ -55,28 +55,29 @@ Each signal (Target, Actual, Error, P, I, D, FF, DFF, Output) can be shown or hi
 
 The **Logging rate** and **Frequency resolution** fields below the checkboxes reflect the actual sample rate and bin width of the computed FFT.
 
-### Rate PID Target Filters *(Roll / Pitch / Yaw axes only)*
+### Rate PID Target Filters *(Copter and QuadPlane VTOL)*
 
 These filters remove noise from the desired PID target input.
 The (optional) low pass filter limits the bandwidth of the PID input signal.
 The (optional) notch filter removes vehicle frame resonance (RPM independent noise).
 
-This graph shows the effect of the **target filters** (`ATC_RAT_xxx_FLTT` and `ATC_RAT_xxx_NTF`) by overlaying:
+This graph shows the effect of the **target filters** (`FLTT` and `NTF` under `ATC_RAT_*` for Copter and `Q_A_RAT_*` for QuadPlane VTOL) by overlaying:
 
 - **Unfiltered target** – the raw rate demand from the `RATE` log message (`RDes`, `PDes`, `YDes`), processed at the RATE message sample rate.
-- **Filtered target** – the demand after the target filter, as seen by the PID controller (`PIDR/P/Y.Tar`).
+- **Filtered target** – the demand after the target filter, as seen by the rate PID controller (`PIDR/P/Y.Tar` for Copter, `PIQR/P/Y.Tar` for QuadPlane VTOL).
 
-### Rate PID Error Filters *(Roll / Pitch / Yaw axes only)*
+### Rate PID Error Filters *(Copter and QuadPlane VTOL)*
 
 These filters remove noise from the calculated control-loop error signal.
 The (optional) low pass filter limits the bandwidth of the error signal.
 The (optional) notch filter removes vehicle frame resonance (RPM independent noise).
 
-This graph shows the effect of the **error filters** (`ATC_RAT_xxx_FLTE` and `ATC_RAT_xxx_NEF`) by overlaying:
+This graph shows the effect of the **error filters** (`FLTE` and `NEF` under the same controller prefixes) by overlaying:
 
 - **Unfiltered error** – the raw error (Tar − Act) computed from the PID log message, before the error filter.
-- **Filtered error** – the error after the filter, as used by the PID controller (`PIDR/P/Y.Err`).
+- **Filtered error** – the error after the filter, as used by the rate PID controller (`PIDR/P/Y.Err` for Copter, `PIQR/P/Y.Err` for QuadPlane VTOL).
 
+On QuadPlane, select a VTOL PID axis or its matching RATE axis. The filter comparisons are unavailable for fixed-wing PID axes.
 Both filter plots share the same frequency axis zoom/pan as the main FFT plot.
 
 ### Step Response *(Roll / Pitch / Yaw axes only)*

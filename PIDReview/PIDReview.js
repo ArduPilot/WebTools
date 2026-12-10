@@ -597,7 +597,7 @@ function calculate() {
 }
 
 // Compute per-window FFT data for filter comparison plots.
-// Stores results on each PIDR/PIDP/PIDY entry as .filter_fft
+// Stores results on the rate PID entry paired with each RATE axis.
 function calculate_filter_ffts() {
 
     const window_size = parseInt(document.getElementById("FFTWindow_size").value)
@@ -686,28 +686,16 @@ function calculate_filter_ffts() {
         return batches
     }
 
-    // Compute for each PIDR / PIDP / PIDY entry
-    for (const pid_entry of PID_log_messages) {
-        const id = pid_entry.id[0]
-        if (!["PIDR", "PIDP", "PIDY"].includes(id)) continue
-
-        if (!pid_entry.have_data) {
-            pid_entry.filter_fft = null
-            continue
-        }
-
-        // Axis letter: R, P, or Y
-        const axis = id.slice(-1)
-
-        // Find corresponding RATE_x entry (may not exist for all vehicle types)
-        const rate_entry = PID_log_messages.find(
-            m => m.id[0] === "RATE" && m.id[1] === axis && m.have_data
-        ) || null
+    // Plane's RATE messages describe its QuadPlane controller, not the fixed-wing PID.
+    for (const rate_entry of PID_log_messages) {
+        if (rate_entry.filter_pid_id == null) continue
+        const pid_entry = PID_log_messages.find(m => m.id[0] === rate_entry.filter_pid_id && m.have_data)
+        if (pid_entry == null) continue
 
         pid_entry.filter_fft = {}
 
         // RATE.RDes / PDes / YDes are already logged in degrees per second.
-        if (rate_entry != null) {
+        if (rate_entry.have_data) {
             pid_entry.filter_fft.tar_unfiltered = run_windowed_fft(
                 get_batches(rate_entry.sets, "Tar")
             )
@@ -715,7 +703,7 @@ function calculate_filter_ffts() {
             pid_entry.filter_fft.tar_unfiltered = null
         }
 
-        // Filtered target: PIDR.Tar (already unit-scaled during load)
+        // Filtered target: PID.Tar (already unit-scaled during load)
         pid_entry.filter_fft.tar_filtered = run_windowed_fft(
             get_batches(pid_entry.sets, "Tar")
         )
@@ -729,7 +717,7 @@ function calculate_filter_ffts() {
             })
         )
 
-        // Filtered error: PIDR.Err (already unit-scaled during load)
+        // Filtered error: PID.Err (already unit-scaled during load)
         pid_entry.filter_fft.err_filtered = run_windowed_fft(
             get_batches(pid_entry.sets, "Err")
         )
@@ -1575,7 +1563,7 @@ function redraw_step() {
 } 
 
 // Redraw the target-filter and error-filter plots.
-// Only shown when a Roll/Pitch/Yaw axis is selected and filter FFT data is available.
+// Only shown when the selected controller has filter FFT data.
 function redraw_filter_plots() {
 
     if ((PID_log_messages == null) || !PID_log_messages.have_data) {
@@ -1583,20 +1571,11 @@ function redraw_filter_plots() {
         return
     }
 
-    const PID = PID_log_messages[get_axis_index()]
-    const id  = PID.id[0]
+    const selected = PID_log_messages[get_axis_index()]
+    const pid_entry = selected.filter_pid_id == null ? selected :
+        PID_log_messages.find(m => m.id[0] === selected.filter_pid_id)
 
-    // Resolve the PIDR/PIDP/PIDY entry that carries the filter_fft data
-    let pid_entry = null
-    if (["PIDR", "PIDP", "PIDY"].includes(id)) {
-        pid_entry = PID
-    } else if (id === "RATE") {
-        // e.g. id[1] = "R" -> look for "PIDR"
-        const axis = PID.id[1]
-        pid_entry = PID_log_messages.find(m => m.id[0] === "PID" + axis && m.have_data) || null
-    }
-
-    const show = (pid_entry != null) && (pid_entry.filter_fft != null)
+    const show = pid_entry?.filter_fft != null
     document.getElementById("FilterPlotsSection").style.display = show ? "" : "none"
     if (!show) return
 
@@ -2068,9 +2047,9 @@ async function load(log_file) {
                 {id: ["PIDR"],      prefixes: ["ATC_RAT_RLL_"], unitScale: rad2deg, units: degUnits },
                 {id: ["PIDP"],      prefixes: ["ATC_RAT_PIT_"], unitScale: rad2deg, units: degUnits },
                 {id: ["PIDY"],      prefixes: ["ATC_RAT_YAW_"], unitScale: rad2deg, units: degUnits },
-                {id: ["RATE", "R"], prefixes: ["ATC_RAT_RLL_"], unitScale: rad2deg, units: degUnits },
-                {id: ["RATE", "P"], prefixes: ["ATC_RAT_PIT_"], unitScale: rad2deg, units: degUnits },
-                {id: ["RATE", "Y"], prefixes: ["ATC_RAT_YAW_"], unitScale: rad2deg, units: degUnits }
+                {id: ["RATE", "R"], prefixes: ["ATC_RAT_RLL_"], unitScale: rad2deg, units: degUnits, filter_pid_id: "PIDR" },
+                {id: ["RATE", "P"], prefixes: ["ATC_RAT_PIT_"], unitScale: rad2deg, units: degUnits, filter_pid_id: "PIDP" },
+                {id: ["RATE", "Y"], prefixes: ["ATC_RAT_YAW_"], unitScale: rad2deg, units: degUnits, filter_pid_id: "PIDY" }
             ]
             break
 
@@ -2082,9 +2061,9 @@ async function load(log_file) {
                 {id: ["PIQR"],      prefixes: ["Q_A_RAT_RLL_"], unitScale: rad2deg, units: degUnits },
                 {id: ["PIQP"],      prefixes: ["Q_A_RAT_PIT_"], unitScale: rad2deg, units: degUnits },
                 {id: ["PIQY"],      prefixes: ["Q_A_RAT_YAW_"], unitScale: rad2deg, units: degUnits },
-                {id: ["RATE", "R"], prefixes: ["Q_A_RAT_RLL_"], unitScale: rad2deg, units: degUnits },
-                {id: ["RATE", "P"], prefixes: ["Q_A_RAT_PIT_"], unitScale: rad2deg, units: degUnits },
-                {id: ["RATE", "Y"], prefixes: ["Q_A_RAT_YAW_"], unitScale: rad2deg, units: degUnits },
+                {id: ["RATE", "R"], prefixes: ["Q_A_RAT_RLL_"], unitScale: rad2deg, units: degUnits, filter_pid_id: "PIQR" },
+                {id: ["RATE", "P"], prefixes: ["Q_A_RAT_PIT_"], unitScale: rad2deg, units: degUnits, filter_pid_id: "PIQP" },
+                {id: ["RATE", "Y"], prefixes: ["Q_A_RAT_YAW_"], unitScale: rad2deg, units: degUnits, filter_pid_id: "PIQY" },
             ]
             break
 
