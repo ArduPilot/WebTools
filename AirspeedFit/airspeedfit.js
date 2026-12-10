@@ -185,28 +185,6 @@ function time_range_changed() {
     update_temp_debug()
 }
 
-// Window index helpers (as in MAGFit)
-function find_start_index(time) {
-    const start_time = parseFloat(document.getElementById("TimeStart").value)
-    let start_index = 0
-    for (let j = 0; j < time.length; j++) {
-        if (time[j] < start_time) {
-            start_index = j
-        }
-    }
-    return start_index
-}
-function find_end_index(time) {
-    const end_time = parseFloat(document.getElementById("TimeEnd").value)
-    let end_index = 0
-    for (let j = 0; j < time.length - 1; j++) {
-        if (time[j] <= end_time) {
-            end_index = j + 1
-        }
-    }
-    return end_index
-}
-
 // -------------------------------------------------------------------------
 // Velocity sources (EKF cores)
 // -------------------------------------------------------------------------
@@ -837,9 +815,8 @@ function get_ground_temp() {
 // differential pressure at it, so the sensors can be averaged.
 function build_combined(sensors, source, ground_temp) {
     const ref = sensors[0]
-    const start_index = find_start_index(ref.time)
-    const end_index = find_end_index(ref.time) + 1
-    const ct = ref.time.slice(start_index, end_index)
+    const [start_index, end_index] = get_time_range_indices(ref.time, ...get_selected_time_range())
+    const ct = ref.time.slice(start_index, end_index + 1)
 
     const vn = linear_interp(source.vn, source.time, ct)
     const ve = linear_interp(source.ve, source.time, ct)

@@ -791,34 +791,6 @@ function get_frequency_scale() {
     return fft_frequency_scale(use_RPM, log_scale)
 }
 
-// Look through time array and return first index before start time
-function find_start_index(time) {
-    const start_time = parseFloat(document.getElementById("TimeStart").value)
-
-    var start_index = 0
-    for (let j = 0; j<time.length; j++) {
-        // Move forward start index while time is less than start time
-        if (time[j] < start_time) {
-            start_index = j
-        }
-    }
-    return start_index
-}
-
-// Look through time array and return first index after end time
-function find_end_index(time) {
-    const end_time = parseFloat(document.getElementById("TimeEnd").value)
-
-    var end_index = 0
-    for (let j = 0; j<time.length-1; j++) {
-        // Move forward end index while time is less than end time
-        if (time[j] <= end_time) {
-            end_index = j + 1
-        }
-    }
-    return end_index
-}
-
 function refresh_test_selection(PID) {
     const eligible = PID.params.sets.map((_, i) => PID.sets[i]?.FFT != null)
     const single_test = eligible.filter(Boolean).length === 1
@@ -1133,12 +1105,10 @@ function redraw() {
         }
         const show_set = document.getElementById("set_selection_" + i).checked
 
-        // Find the start and end index
-        const start_index = find_start_index(set.FFT.time)
-        const end_index = find_end_index(set.FFT.time)+1
+        const [start_index, end_index] = get_time_range_indices(set.FFT.time, ...get_selected_time_range())
 
         // Number of windows averaged
-        const mean_length = end_index - start_index
+        const mean_length = end_index - start_index + 1
 
         for (let j = 0; j < fft_keys.length; j++) {
             const key = fft_keys[j]
@@ -1147,7 +1117,7 @@ function redraw() {
             }
 
             var mean = (new Array(set.FFT[key][0][0].length)).fill(0)
-            for (let k=start_index;k<end_index;k++) {
+            for (let k = start_index; k <= end_index; k++) {
                 // Add to mean sum
                 mean = array_add(mean, amplitude_scale.fun(complex_abs(set.FFT[key][k])))
             }
@@ -1513,11 +1483,8 @@ function redraw_step() {
             const FFT_res = run_fft(PID.sets[j][i], ["Tar", "Act"], window_size, window_spacing, windowing_function, fft, true)
             const fft_time = array_offset(array_scale(FFT_res.center, sample_time), PID.sets[j][i].time[0])
 
-            // Find the start and end index
-            const start_index = find_start_index(fft_time)
-            const end_index = find_end_index(fft_time)+1
-
-            for (let k=start_index;k<end_index;k++) {
+            const [start_index, end_index] = get_time_range_indices(fft_time, ...get_selected_time_range())
+            for (let k = start_index; k <= end_index; k++) {
 
                 // Skip any window with low input amplitude
                 // 20 deg/s threshold
