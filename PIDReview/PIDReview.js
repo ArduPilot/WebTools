@@ -649,24 +649,24 @@ function calculate_filter_ffts() {
                     spectrum[0][j] = fft_buf[j * 2]     * norm_scale[j]
                     spectrum[1][j] = fft_buf[j * 2 + 1] * norm_scale[j]
                 }
-                spectra.push({ bins, spectrum })
+                spectra.push({ bins, spectrum, set_index: b.set_index })
             }
         }
 
         return time.length > 0 ? { time, spectra, correction: window_correction_obj } : null
     }
 
-    // Collect flat batch list from sets array, optionally transforming data.
+    // Collect batches with their original test index, optionally transforming data.
     // key_fn: string key name or function(batch) => Array
     function get_batches(sets_arr, key_fn) {
         const batches = []
         if (sets_arr == null) return batches
-        for (const set of sets_arr) {
+        for (const [set_index, set] of sets_arr.entries()) {
             if (set == null) continue
             for (const batch of set) {
                 const d = typeof key_fn === 'function' ? key_fn(batch) : batch[key_fn]
                 if (!d) continue
-                batches.push({ time: batch.time, data: d, sample_rate: batch.sample_rate })
+                batches.push({ time: batch.time, data: d, sample_rate: batch.sample_rate, set_index })
             }
         }
         return batches
@@ -1548,6 +1548,11 @@ function redraw_step() {
 
 } 
 
+function get_notch_settings(set, notch_key) {
+    const slot = Math.round(set[notch_key])
+    return slot > 0 ? set.notches[slot] : undefined
+}
+
 // Redraw the target-filter and error-filter plots.
 // Only shown when the selected controller has filter FFT data.
 function redraw_filter_plots() {
@@ -1565,19 +1570,22 @@ function redraw_filter_plots() {
     document.getElementById("FilterPlotsSection").style.display = show ? "" : "none"
     if (!show) return
 
+    // Paired RATE and PID entries share parameter intervals. Their data can have
+    // different gaps, so use the original test index and the selected axis's checkboxes.
+    const selected_sets = selected.params.sets.map((_, i) => document.getElementById("set_selection_" + i).checked)
+    const visible_pid_sets = []
+
     // --- Enable / disable frequency-line checkboxes ---
-    const filt_params = PID_log_messages.filt_params || {}
     let has_lpf_tar = false, has_notch_tar = false
     let has_lpf_err = false, has_notch_err = false
     for (let i = 0; i < pid_entry.params.sets.length; i++) {
         if (pid_entry.sets == null || pid_entry.sets[i] == null) continue
+        if (selected_sets[i]) visible_pid_sets.push(i)
         const s = pid_entry.params.sets[i]
         if (s.Target_filter != null && s.Target_filter !== 0) has_lpf_tar = true
         if (s.Error_filter  != null && s.Error_filter  !== 0) has_lpf_err = true
-        const ntf = s.Notch_target
-        if (ntf != null && ntf !== 0 && filt_params[Math.round(ntf)]?.NOTCH_FREQ) has_notch_tar = true
-        const nef = s.Notch_error
-        if (nef != null && nef !== 0 && filt_params[Math.round(nef)]?.NOTCH_FREQ) has_notch_err = true
+        if (get_notch_settings(s, "Notch_target")?.NOTCH_FREQ) has_notch_tar = true
+        if (get_notch_settings(s, "Notch_error")?.NOTCH_FREQ) has_notch_err = true
     }
     const tar_lpf_cb   = document.getElementById("Tar_ShowLPF")
     const tar_notch_cb = document.getElementById("Tar_ShowNotch")
@@ -1598,20 +1606,21 @@ function redraw_filter_plots() {
     function build_filter_shapes(lpf_key, notch_key, show_lpf, show_notch) {
         const shapes = []
         const lpf_freqs  = new Set()
-        const notch_data = new Map()  // freq_Hz -> q (deduplicated by centre frequency)
-        for (let i = 0; i < pid_entry.params.sets.length; i++) {
-            if (pid_entry.sets == null || pid_entry.sets[i] == null) continue
+        const notch_bands = new Map()
+        const notch_centres = new Set()
+        for (const i of visible_pid_sets) {
             const s = pid_entry.params.sets[i]
             if (show_lpf) {
                 const f = s[lpf_key]
                 if (f != null && f !== 0) lpf_freqs.add(f)
             }
             if (show_notch) {
-                const n = s[notch_key]
-                if (n != null && n !== 0) {
-                    const fp = filt_params[Math.round(n)]
-                    if (fp?.NOTCH_FREQ && fp.NOTCH_FREQ !== 0)
-                        notch_data.set(fp.NOTCH_FREQ, fp.NOTCH_Q ?? 1)
+                const fp = get_notch_settings(s, notch_key)
+                if (fp?.NOTCH_FREQ) {
+                    const f = fp.NOTCH_FREQ
+                    const q = Math.max(fp.NOTCH_Q ?? 1, 0.01)
+                    notch_centres.add(f)
+                    notch_bands.set(`${f}:${q}`, [f, q])
                 }
             }
         }
@@ -1620,16 +1629,18 @@ function redraw_filter_plots() {
             shapes.push({ type: 'line', x0: x, x1: x, y0: 0, y1: 1, yref: 'paper',
                            line: { color: 'rgba(30,120,255,0.75)', dash: 'dash', width: 1.5 } })
         }
-        for (const [f, q] of notch_data) {
+        for (const [f, q] of notch_bands.values()) {
             // The configured bandwidth is f / q across both sides of the centre.
-            const half_bw = f / (2 * Math.max(q, 0.01))
+            const half_bw = f / (2 * q)
             const x_lo  = frequency_scale.fun([Math.max(f - half_bw, 0.01)])[0]
             const x_hi  = frequency_scale.fun([f + half_bw])[0]
-            const x_ctr = frequency_scale.fun([f])[0]
             // Grey band covering the notch bandwidth
             shapes.push({ type: 'rect', x0: x_lo, x1: x_hi, y0: 0, y1: 1, yref: 'paper',
                            fillcolor: 'rgba(150,150,150,0.2)', line: { width: 0 }, layer: 'below' })
+        }
+        for (const f of notch_centres) {
             // Centre frequency line
+            const x_ctr = frequency_scale.fun([f])[0]
             shapes.push({ type: 'line', x0: x_ctr, x1: x_ctr, y0: 0, y1: 1, yref: 'paper',
                            line: { color: 'rgba(220,80,0,0.75)', dash: 'dot', width: 2 } })
         }
@@ -1645,19 +1656,17 @@ function redraw_filter_plots() {
 
         const start_idx = find_start_index(fft_data.time)
         const end_idx   = find_end_index(fft_data.time) + 1
-        const mean_len  = end_idx - start_idx
-        if (mean_len <= 0 || start_idx >= fft_data.spectra.length) return { x: [], y: [] }
+        const windows = fft_data.spectra.slice(start_idx, end_idx).filter(window => selected_sets[window.set_index])
+        if (windows.length === 0) return { x: [], y: [] }
 
         // The slowest selected batch defines the frequencies supported by every window.
-        let bins = fft_data.spectra[start_idx].bins
-        for (let k = start_idx + 1; k < end_idx; k++) {
-            const native_bins = fft_data.spectra[k].bins
+        let bins = windows[0].bins
+        for (const { bins: native_bins } of windows) {
             if (native_bins[1] < bins[1]) bins = native_bins
         }
 
         const sum = new Array(bins.length).fill(0)
-        for (let k = start_idx; k < end_idx; k++) {
-            const { bins: native_bins, spectrum } = fft_data.spectra[k]
+        for (const { bins: native_bins, spectrum } of windows) {
             const values = amplitude_scale.fun(complex_abs(spectrum))
             const aligned = native_bins === bins ? values : linear_interp(values, native_bins, bins)
             // PSD correction depends on the native bin width, before the spectra are averaged.
@@ -1667,7 +1676,7 @@ function redraw_filter_plots() {
             }
         }
 
-        return { x: frequency_scale.fun(bins), y: amplitude_scale.scale(array_scale(sum, 1 / mean_len)) }
+        return { x: frequency_scale.fun(bins), y: amplitude_scale.scale(array_scale(sum, 1 / windows.length)) }
     }
 
     const hovertemplate = "<extra></extra>%{meta}<br>" + frequency_scale.hover("x") + "<br>" + amplitude_scale.hover("y")
@@ -1694,7 +1703,7 @@ function redraw_filter_plots() {
     Plotly.redraw("TargetFilterPlot")
 
     // --- Target filter info ---
-    render_filter_info("TargetFilterInfo", pid_entry, "Target_filter", "Notch_target")
+    render_filter_info("TargetFilterInfo", pid_entry, visible_pid_sets, "Target_filter", "Notch_target")
 
     // --- Error filter plot ---
     const err_unfilt = compute_mean_spectrum(fft_cache.err_unfiltered)
@@ -1718,24 +1727,21 @@ function redraw_filter_plots() {
     Plotly.redraw("ErrorFilterPlot")
 
     // --- Error filter info ---
-    render_filter_info("ErrorFilterInfo", pid_entry, "Error_filter", "Notch_error")
+    render_filter_info("ErrorFilterInfo", pid_entry, visible_pid_sets, "Error_filter", "Notch_error")
 }
 
 // Populate a filter-info div with LPF cut-off and optional notch parameters.
 // lpf_key / notch_key are property names from get_PID_param_names().
-function render_filter_info(element_id, pid_entry, lpf_key, notch_key) {
+function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_key) {
     const el = document.getElementById(element_id)
     if (!el) return
 
-    const filt_params = (PID_log_messages.filt_params) || {}
     const sets = pid_entry.params.sets
     const prefix = pid_entry.params.prefix || ""
 
-    // Collect rows, one per param set that was actually logged (have data)
+    // Collect rows for the visible tests that have PID data.
     const rows = []
-    for (let i = 0; i < sets.length; i++) {
-        if (pid_entry.sets == null || pid_entry.sets[i] == null) continue
-
+    for (const i of visible_sets) {
         const set = sets[i]
         const lpf_val    = set[lpf_key]
         const notch_idx  = set[notch_key]
@@ -1753,7 +1759,7 @@ function render_filter_info(element_id, pid_entry, lpf_key, notch_key) {
         // Notch line (only when index != 0)
         if (notch_idx != null && notch_idx !== 0) {
             const n = Math.round(notch_idx)
-            const fp = filt_params[n] || {}
+            const fp = get_notch_settings(set, notch_key) || {}
             const freq = fp.NOTCH_FREQ != null ? fp.NOTCH_FREQ.toFixed(1) + " Hz" : "?"
             const q    = fp.NOTCH_Q   != null ? fp.NOTCH_Q.toFixed(2)   : "?"
             const att  = fp.NOTCH_ATT != null ? fp.NOTCH_ATT.toFixed(1) + " dB" : "?"
@@ -1859,7 +1865,7 @@ function update_hidden(source) {
         }
 
         Plotly.redraw("step_plot")
-
+        redraw_filter_plots()
 
     } else {
         set_all_from_id(source.id, source.checked)
@@ -1950,7 +1956,7 @@ function get_PID_param_names(prefix) {
 // Split at any dropped data
 function split_into_batches(PID_log_messages, index, time) {
 
-    let ret = []
+    const batches = []
     const len = time.length
 
     // Record start and end time
@@ -1963,47 +1969,30 @@ function split_into_batches(PID_log_messages, index, time) {
         PID_log_messages.end_time = PID_log_messages[index].end_time
     }
 
-    let sample_rate_sum = 0
-    let sample_rate_count = 0
-    let batch_start = 0
-    let count = 0
-    let param_set = 0
-    let set_start = PID_log_messages[index].params.sets[0].start_time
-    let set_end = PID_log_messages[index].params.sets[0].end_time
-    for (let j = 1; j < len; j++) {
-        if (time[j] < set_start) {
-            continue
-        }
-        // Take running average of sample time, split into batches for gaps
-        // Use threshold of 5 times the average gap seen so far.
-        // This should mean we get a new batch after two missed messages
-        count++
-        const past_set_end = time[j] > set_end
-        if (((time[j] - time[j-1])*count) > ((time[j] - time[batch_start]) * 5) || (j == (len - 1)) || past_set_end) {
-            if (count >= 64) {
-                // Must have at least 64 samples in each batch
-                const sample_rate = (j - 1 - batch_start) / (time[j-1] - time[batch_start])
-                sample_rate_sum += sample_rate
-                sample_rate_count++
-
-                // Add to batch, batch_end is one past the last sample, it is only used as the end of slice which excludes it
-                ret.push({param_set: param_set, sample_rate: sample_rate, batch_start: batch_start, batch_end: j})
-            }
-            if (past_set_end) {
-                // Move on to next set
-                param_set++
-                set_start = PID_log_messages[index].params.sets[param_set].start_time
-                set_end = PID_log_messages[index].params.sets[param_set].end_time
-            }
-
-            // Start the next batch from this point
-            batch_start = j
-            count = 0
-        }
-
+    function add_batch(param_set, batch_start, batch_end) {
+        const count = batch_end - batch_start
+        if (count < 64) return
+        const sample_rate = (count - 1) / (time[batch_end - 1] - time[batch_start])
+        batches.push({ param_set, sample_rate, batch_start, batch_end })
     }
 
-    return ret
+    let j = 0
+    for (const [param_set, { start_time, end_time }] of PID_log_messages[index].params.sets.entries()) {
+        // Skip samples between the first and last changes of a grouped retune.
+        while (j < len && time[j] < start_time) j++
+        let batch_start = j
+        for (; j < len && time[j] < end_time; j++) {
+            const count = j - batch_start
+            // Split when a sample gap exceeds five times the running average.
+            if (count > 0 && (time[j] - time[j - 1]) * count > (time[j] - time[batch_start]) * 5) {
+                add_batch(param_set, batch_start, j)
+                batch_start = j
+            }
+        }
+        add_batch(param_set, batch_start, j)
+    }
+
+    return batches
 }
 
 var PID_log_messages = []
@@ -2083,24 +2072,23 @@ async function load(log_file) {
     // Load params, split for any changes
     const PARM = log.get('PARM')
 
-    // Scan for FILTn_NOTCH_FREQ / _Q / _ATT parameters (global, not per-axis)
-    PID_log_messages.filt_params = {}
-    for (let j = 0; j < PARM.Name.length; j++) {
-        const match = PARM.Name[j].match(/^FILT(\d+)_(NOTCH_FREQ|NOTCH_Q|NOTCH_ATT)$/)
-        if (match) {
-            const idx = parseInt(match[1])
-            if (!PID_log_messages.filt_params[idx]) PID_log_messages.filt_params[idx] = {}
-            PID_log_messages.filt_params[idx][match[2]] = PARM.Value[j]
-        }
+    // Identify the global notch parameters and replay their values alongside the axis parameters.
+    const notch_params = new Map()
+    for (const name of new Set(PARM.Name)) {
+        const match = name.match(/^FILT(\d+)_(NOTCH_FREQ|NOTCH_Q|NOTCH_ATT)$/)
+        if (match) notch_params.set(name, { slot: Number(match[1]), field: match[2] })
     }
+    const filter_pid_ids = new Set(PID_log_messages.map(entry => entry.filter_pid_id))
 
-    for (let i = 0; i < PID_log_messages.length; i++) {
-        PID_log_messages[i].params = { prefix: null, sets: [] }
-        for (const prefix of PID_log_messages[i].prefixes) {
+    for (const entry of PID_log_messages) {
+        entry.params = { prefix: null, sets: [] }
+        const tracks_notches = entry.filter_pid_id != null || filter_pid_ids.has(entry.id[0])
+        for (const prefix of entry.prefixes) {
 
             const names = get_PID_param_names(prefix)
+            const pid_keys = new Map(Object.entries(names).map(([key, param]) => [param.name, key]))
 
-            let param_values = { start_time: 0 }
+            const param_values = { start_time: 0, notches: {} }
             for (const name in names) {
                 param_values[name] = null
             }
@@ -2109,39 +2097,40 @@ async function load(log_file) {
             let last_set_end
             for (let j = 0; j < PARM.Name.length; j++) {
                 const param_name = PARM.Name[j]
-                for (const [key, param] of Object.entries(names)) {
-                    if (param_name !== param.name) {
-                        continue
+                const key = pid_keys.get(param_name)
+                const notch = tracks_notches ? notch_params.get(param_name) : undefined
+                if (key == null && notch == null) continue
+
+                const time = PARM.TimeUS[j] * US2S
+                const value = PARM.Value[j]
+                const previous = notch == null ? param_values[key] : param_values.notches[notch.slot]?.[notch.field]
+                const affects_test = notch == null || notch.slot === Math.round(param_values.Notch_target) ||
+                    notch.slot === Math.round(param_values.Notch_error)
+                if (affects_test && previous != null && previous !== value) {
+                    if (last_set_end == null || time - last_set_end > 1.0) {
+                        // Save the old settings before the first change in a group.
+                        last_set_end = time
+                        entry.params.sets.push({ ...param_values, end_time: time })
                     }
-                    const time = PARM.TimeUS[j] * US2S
-                    const value = PARM.Value[j]
+                    // Group nearby changes and leave out the samples during the retune.
+                    param_values.start_time = time
+                }
+
+                if (notch == null) {
                     found_param = true
-                    if (param_values[key] != null  && (param_values[key] != value)) {
-                        if ((last_set_end == null) || (time - last_set_end > 1.0)) {
-                            // First param change for a second
-                            last_set_end = time
-
-                            // Param change store all values to this point as a batch
-                            PID_log_messages[i].params.sets.push(Object.assign({}, param_values, {end_time: last_set_end}))
-
-                            // Record start time for new set
-                            param_values.start_time = time
-
-                        } else {
-                            // Very recent param change, combine with latest set, this leaves gap between sets
-                            param_values[key] = value
-                            param_values.start_time = time
-
-                        }
-                    }
                     param_values[key] = value
-                    break
+                } else if (previous !== value) {
+                    // Replace only the changed slot so saved tests keep their snapshots.
+                    param_values.notches = {
+                        ...param_values.notches,
+                        [notch.slot]: { ...param_values.notches[notch.slot], [notch.field]: value },
+                    }
                 }
             }
             if (found_param) {
                 // Push the final set
-                PID_log_messages[i].params.sets.push(Object.assign({}, param_values, {end_time: Infinity}))
-                PID_log_messages[i].params.prefix = prefix
+                entry.params.sets.push({ ...param_values, end_time: Infinity })
+                entry.params.prefix = prefix
                 // could lock onto a set of param prefixes per vehicle to speed up the search
                 break
             }
