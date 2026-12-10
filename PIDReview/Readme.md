@@ -79,6 +79,7 @@ This graph shows the effect of the **error filters** (`FLTE` and `NEF` under the
 
 On QuadPlane, select a VTOL PID axis or its matching RATE axis. The filter comparisons are unavailable for fixed-wing PID axes.
 Both filter plots share the same frequency axis zoom/pan as the main FFT plot.
+If the logging rate changes, each spectrum stops at half the lowest logging rate used in its average.
 
 ### Step Response *(Roll / Pitch / Yaw axes only)*
 
