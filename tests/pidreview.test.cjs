@@ -35,7 +35,11 @@ async function loadReview(messages) {
         get(name, field) { return field === undefined ? messages[name] : messages[name][field]; }
     }
 
-    const elements = new Map([['FFTWindow_size', {value: sampleRate}]]);
+    const elements = new Map([
+        ['FFTWindow_size', {value: sampleRate}],
+        ['Tar_ShowNotch', {disabled: true}],
+        ['Err_ShowNotch', {disabled: true}],
+    ]);
     const context = vm.createContext({
         FFTJS, ParsedLog, performance,
         Plotly: {redraw() {}},
@@ -69,6 +73,7 @@ async function loadReview(messages) {
 
     return {
         targetTraces: context.target_filter_plot.data,
+        filterLayouts: {target: context.target_filter_plot.layout, error: context.error_filter_plot.layout},
         filtersVisible: () => elements.get('FilterPlotsSection').style.display !== 'none',
         selectTimeRange(start, end) {
             elements.get('TimeStart').value = start;
@@ -182,4 +187,20 @@ test('filter time selection still finds a transient after a different logging ra
     const peak = review => Math.max(...review.targetTraces[0].y);
     assert.ok(peak(reference) > 1, 'the selected interval includes the transient');
     assert.ok(Math.abs(peak(mixed) - peak(reference)) < 0.01, 'the later batch must not shift the selected windows');
+});
+
+test('target and error plots shade a 20 Hz band around an 80 Hz notch with Q=4', async () => {
+    const times = Array.from({length: 192}, (_, i) => i / 256);
+    const messages = copterMessages(sine(5, times), timestamps(times));
+    const notch = {ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1, FILT1_NOTCH_FREQ: 80, FILT1_NOTCH_Q: 4, FILT1_NOTCH_ATT: 40};
+    const Name = Object.keys(notch);
+    messages.PARM = {TimeUS: Name.map(() => 0), Name, Value: Object.values(notch)};
+    const review = await loadReview(messages);
+
+    for (const [plot, {shapes}] of Object.entries(review.filterLayouts)) {
+        const band = shapes.find(shape => shape.type === 'rect');
+        const center = shapes.find(shape => shape.type === 'line');
+        assert.deepEqual([band?.x0, band?.x1], [70, 90], `${plot} notch band`);
+        assert.deepEqual([center?.x0, center?.x1], [80, 80], `${plot} notch center`);
+    }
 });
