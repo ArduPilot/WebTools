@@ -1621,6 +1621,17 @@ function get_notch_settings(set, notch_key) {
     return slot > 0 ? set.notches[slot] : undefined
 }
 
+function get_notch_band(set, notch_key) {
+    // Use the firmware defaults for Q and attenuation if the log omitted them.
+    const { NOTCH_FREQ: f, NOTCH_Q: q = 2, NOTCH_ATT: att = 40 } = get_notch_settings(set, notch_key) ?? {}
+    const float_epsilon = 2 ** -23
+    // ArduPilot rejects zero frequency or attenuation and requires f > bandwidth / 2.
+    // The controller's own sample rate can differ from the logging rate.
+    if (!Number.isFinite(f) || f < float_epsilon || !Number.isFinite(q) || q <= 0.5 ||
+        !Number.isFinite(att) || Math.abs(att) < float_epsilon) return
+    return { f, q }
+}
+
 // Redraw the target-filter and error-filter plots.
 // Only shown when the selected controller has filter FFT data.
 function redraw_filter_plots() {
@@ -1650,8 +1661,8 @@ function redraw_filter_plots() {
         const s = pid_entry.params.sets[i]
         if (s.Target_filter != null && s.Target_filter !== 0) has_lpf_tar = true
         if (s.Error_filter  != null && s.Error_filter  !== 0) has_lpf_err = true
-        if (get_notch_settings(s, "Notch_target")?.NOTCH_FREQ) has_notch_tar = true
-        if (get_notch_settings(s, "Notch_error")?.NOTCH_FREQ) has_notch_err = true
+        if (get_notch_band(s, "Notch_target")) has_notch_tar = true
+        if (get_notch_band(s, "Notch_error")) has_notch_err = true
     }
     const tar_lpf_cb   = document.getElementById("Tar_ShowLPF")
     const tar_notch_cb = document.getElementById("Tar_ShowNotch")
@@ -1681,10 +1692,9 @@ function redraw_filter_plots() {
                 if (f != null && f !== 0) lpf_freqs.add(f)
             }
             if (show_notch) {
-                const fp = get_notch_settings(s, notch_key)
-                if (fp?.NOTCH_FREQ) {
-                    const f = fp.NOTCH_FREQ
-                    const q = Math.max(fp.NOTCH_Q ?? 1, 0.01)
+                const band = get_notch_band(s, notch_key)
+                if (band) {
+                    const { f, q } = band
                     notch_centres.add(f)
                     notch_bands.set(`${f}:${q}`, [f, q])
                 }

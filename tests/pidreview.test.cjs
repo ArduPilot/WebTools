@@ -369,6 +369,32 @@ test('target and error plots shade a 20 Hz band around an 80 Hz notch with Q=4',
     }
 });
 
+for (const [q, attenuation] of [[0, 40], [0.5, 40], [2, 0]]) {
+    test(`target and error plots omit rejected notch bands (Q=${q}, attenuation=${attenuation})`, async () => {
+        const review = await loadReview(twoFilterTests({
+            ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1,
+            FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT1_NOTCH_ATT: 40,
+        }, {FILT1_NOTCH_FREQ: 24, FILT1_NOTCH_Q: q, FILT1_NOTCH_ATT: attenuation}));
+
+        // The valid test still shows its band when averaged alongside the rejected notch.
+        for (const plot of ['target', 'error']) {
+            const bands = review.filterLayouts[plot].shapes.filter(shape => shape.type === 'rect');
+            assert.deepEqual(Array.from(bands, shape => [shape.x0, shape.x1]), [[12, 20]]);
+            assert.deepEqual(filterLines(review, plot), [16]);
+        }
+
+        review.selectTimeRange(4, 7);
+        for (const plot of ['target', 'error']) {
+            assert.equal(review.filterLayouts[plot].shapes.length, 0);
+            const info = review.filterInfo(plot);
+            assert.ok(info.includes('FILT1_NOTCH_FREQ = 24.0 Hz'));
+            assert.ok(info.includes(`FILT1_NOTCH_Q = ${q.toFixed(2)}`));
+            assert.ok(info.includes(`FILT1_NOTCH_ATT = ${attenuation.toFixed(1)} dB`));
+        }
+        assertTargetPeaks(review.targetTraces, 12);
+    });
+}
+
 function twoFilterTests(initial, later) {
     const run = Array.from({length: 193}, (_, i) => i / sampleRate);
     const times = [...run, ...run.map(t => t + 4)];
