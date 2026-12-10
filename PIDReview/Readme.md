@@ -98,7 +98,7 @@ A sustained change in sample spacing starts a new FFT batch within the same test
 Each filter spectrum stops at half the lowest logging rate used in its average.
 Use **Start / End** and the **Tests** checkboxes to choose which windows contribute to the filter spectra. The window's center must fall inside the selected time range.
 The filter markers and settings below a plot describe only the tests whose PID windows contribute to that plot.
-Changing the frequency, Q or attenuation of a notch used by the controller starts a new test, even when the notch slot stays the same.
+Changing the slot type, frequency, Q or attenuation of a selected notch starts a new test, even when its slot number stays the same. The plots leave the band unmarked if the slot was not configured as a notch or its frequency was not yet known.
 
 ### Step Response *(Roll / Pitch / Yaw axes only)*
 
