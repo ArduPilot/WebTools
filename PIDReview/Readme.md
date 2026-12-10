@@ -66,6 +66,10 @@ This graph shows the effect of the **target filters** (`FLTT` and `NTF` under `A
 - **Unfiltered target** – the raw rate demand from the `RATE` log message (`RDes`, `PDes`, `YDes`), processed at the RATE message sample rate.
 - **Filtered target** – the demand after the target filter, as seen by the rate PID controller (`PIDR/P/Y.Tar` for Copter, `PIQR/P/Y.Tar` for QuadPlane VTOL).
 
+The target comparison uses only FFT windows where both messages cover the same time interval within a selected test.
+Both spectra use the same window duration at their native logging rates and show only frequencies supported by both streams.
+If only one stream has usable windows in the selection, its spectrum is shown on its own with a notice.
+
 ### Rate PID Error Filters *(Copter and QuadPlane VTOL)*
 
 These filters remove noise from the calculated control-loop error signal.

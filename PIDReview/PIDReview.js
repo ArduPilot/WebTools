@@ -146,6 +146,7 @@ function reset() {
         error_filter_plot.data[i].x = []
         error_filter_plot.data[i].y = []
     }
+    document.getElementById("FilterPlotsSection").style.display = "none"
 
     document.getElementById("calculate").disabled = true
 
@@ -607,53 +608,57 @@ function calculate_filter_ffts() {
 
     const window_overlap = 0.5
     const window_spacing = Math.round(window_size * (1 - window_overlap))
-    const windowing_fn = hanning(window_size)
-    const window_correction_obj = window_correction_factors(windowing_fn)
-    const fft_lib = new FFTJS(window_size)
-    const real_len = real_length(window_size)
+    const plans = new Map()
 
-    // FFT normalization scale (same as run_fft)
-    const end_scale = 1 / window_size
-    const mid_scale = 2 / window_size
-    const norm_scale = new Array(real_len)
-    norm_scale[0] = end_scale
-    for (let j = 1; j < real_len - 1; j++) norm_scale[j] = mid_scale
-    norm_scale[real_len - 1] = end_scale
+    function get_plan(count) {
+        if (!plans.has(count)) {
+            const window = hanning(count)
+            const fft_size = 2 ** Math.ceil(Math.log2(count))
+            // Pad non-power-of-two windows for a finer grid when interpolating to shared bins.
+            const fft = new FFTJS(fft_size === count ? fft_size : fft_size * 2)
+            plans.set(count, { fft, window, correction: window_correction_factors(window),
+                               input: new Array(fft.size).fill(0), output: fft.createComplexArray(), bins: new Map() })
+        }
+        return plans.get(count)
+    }
 
-    const bins_by_rate = new Map()
+    function measure_window(batch, start, count, max_frequency = Infinity) {
+        const { fft, window, correction, input, output, bins } = get_plan(count)
+        for (let j = 0; j < count; j++) input[j] = batch.data[start + j] * window[j]
+        fft.realTransform(output, input)
+
+        // Keep the first bin above the shared range for interpolation, then discard the rest.
+        const bin_count = Math.min(real_length(fft.size), Math.ceil(max_frequency * fft.size / batch.sample_rate) + 1)
+        const bin_key = `${batch.sample_rate}:${bin_count}`
+        if (!bins.has(bin_key)) {
+            const frequency_bins = rfft_freq(fft.size, 1 / batch.sample_rate)
+            frequency_bins.length = bin_count
+            bins.set(bin_key, frequency_bins)
+        }
+        const frequency_bins = bins.get(bin_key)
+        const magnitude = new Array(frequency_bins.length)
+        for (let j = 0; j < magnitude.length; j++) {
+            const re = output[j * 2], im = output[j * 2 + 1]
+            // Normalize by the number of samples, excluding any zero padding.
+            const scale = (j === 0 || j === fft.size / 2 ? 1 : 2) / count
+            magnitude[j] = Math.sqrt(re * re + im * im) * scale
+        }
+        return { bins: frequency_bins, magnitude, correction, resolution: batch.sample_rate / count, set_index: batch.set_index }
+    }
 
     // Compute per-window FFTs and retain each batch's native frequency grid.
     function run_windowed_fft(batches) {
-        const fft_buf = fft_lib.createComplexArray()
         const time = []
         const spectra = []
 
         for (const b of batches) {
-            if (b.data.length < window_size || !Number.isFinite(b.sample_rate) || b.sample_rate <= 0) continue
-            if (!bins_by_rate.has(b.sample_rate)) {
-                bins_by_rate.set(b.sample_rate, rfft_freq(window_size, 1 / b.sample_rate))
-            }
-            const bins = bins_by_rate.get(b.sample_rate)
-            const num_win = Math.floor((b.data.length - window_size) / window_spacing) + 1
-            for (let i = 0; i < num_win; i++) {
-                const ws = i * window_spacing
-                time.push(b.time[ws + window_size / 2])
-
-                const windowed = new Array(window_size)
-                for (let j = 0; j < window_size; j++) windowed[j] = b.data[ws + j] * windowing_fn[j]
-
-                fft_lib.realTransform(fft_buf, windowed)
-
-                const spectrum = [new Array(real_len), new Array(real_len)]
-                for (let j = 0; j < real_len; j++) {
-                    spectrum[0][j] = fft_buf[j * 2]     * norm_scale[j]
-                    spectrum[1][j] = fft_buf[j * 2 + 1] * norm_scale[j]
-                }
-                spectra.push({ bins, spectrum, set_index: b.set_index })
+            for (let start = 0; start + window_size <= b.data.length; start += window_spacing) {
+                time.push(b.time[start + window_size / 2])
+                spectra.push(measure_window(b, start, window_size))
             }
         }
 
-        return time.length > 0 ? { time, spectra, correction: window_correction_obj } : null
+        return { time, spectra }
     }
 
     // Collect batches with their original test index, optionally transforming data.
@@ -665,11 +670,75 @@ function calculate_filter_ffts() {
             if (set == null) continue
             for (const batch of set) {
                 const d = typeof key_fn === 'function' ? key_fn(batch) : batch[key_fn]
-                if (!d) continue
+                if (!d || !Number.isFinite(batch.sample_rate) || batch.sample_rate <= 0) continue
                 batches.push({ time: batch.time, data: d, sample_rate: batch.sample_rate, set_index })
             }
         }
         return batches
+    }
+
+    function lower_bound(time, value) {
+        let lo = 0, hi = time.length
+        while (lo < hi) {
+            const mid = Math.floor((lo + hi) / 2)
+            if (time[mid] < value) lo = mid + 1
+            else hi = mid
+        }
+        return lo
+    }
+
+    function run_target_comparison(rate_batches, pid_batches) {
+        const time = [], spectra = []
+
+        // Walk contiguous batches in time order, pairing only within the same test.
+        let r = 0, p = 0
+        while (r < rate_batches.length && p < pid_batches.length) {
+            const raw = rate_batches[r], filtered = pid_batches[p]
+            if (raw.set_index < filtered.set_index) { r++; continue }
+            if (filtered.set_index < raw.set_index) { p++; continue }
+
+            const raw_is_slower = raw.sample_rate <= filtered.sample_rate
+            const slow = raw_is_slower ? raw : filtered
+            const fast = raw_is_slower ? filtered : raw
+            // Base the window duration and hop on the slower stream. Keep native samples on both sides.
+            const fast_count = Math.round(window_size * fast.sample_rate / slow.sample_rate)
+            const last_fast_start = fast.data.length - fast_count
+            const tolerance = 0.5 / slow.sample_rate
+            const first = lower_bound(slow.time, fast.time[0] - tolerance)
+
+            for (let start = first; last_fast_start >= 0 && start + window_size <= slow.data.length; start += window_spacing) {
+                const start_time = slow.time[start]
+                const next = Math.min(lower_bound(fast.time, start_time), last_fast_start)
+                const prev = next - 1
+                const fast_start = prev >= 0 && start_time - fast.time[prev] < fast.time[next] - start_time ? prev : next
+                const start_offset = start_time - fast.time[fast_start]
+                if (start_offset > tolerance) break
+
+                // Allow sub-sample timestamp skew but require the same span at both ends.
+                const slow_end = slow.time[start + window_size - 1] + 1 / slow.sample_rate
+                const fast_end = fast.time[fast_start + fast_count - 1] + 1 / fast.sample_rate
+                if (start_offset < -tolerance || Math.abs(slow_end - fast_end) > 2 * tolerance) continue
+
+                const slow_spectrum = measure_window(slow, start, window_size)
+                const fast_spectrum = measure_window(fast, fast_start, fast_count, slow_spectrum.bins.at(-1))
+                time.push(slow.time[start + window_size / 2])
+                spectra.push({ raw: raw_is_slower ? slow_spectrum : fast_spectrum,
+                               filtered: raw_is_slower ? fast_spectrum : slow_spectrum,
+                               bins: slow_spectrum.bins, set_index: raw.set_index })
+            }
+
+            // Both batches may overlap another batch on the opposite side; advance past the earlier end.
+            const raw_end = raw.time.at(-1), pid_end = filtered.time.at(-1)
+            if (raw_end <= pid_end) r++
+            if (pid_end <= raw_end) p++
+        }
+        return { time, spectra }
+    }
+
+    // Only compute standalone spectra if the selection cannot produce a paired comparison.
+    function standalone_target(batches) {
+        let result
+        return () => result ??= run_windowed_fft(batches)
     }
 
     // Plane's RATE messages describe its QuadPlane controller, not the fixed-wing PID.
@@ -680,19 +749,12 @@ function calculate_filter_ffts() {
 
         pid_entry.filter_fft = {}
 
-        // RATE.RDes / PDes / YDes are already logged in degrees per second.
-        if (rate_entry.have_data) {
-            pid_entry.filter_fft.tar_unfiltered = run_windowed_fft(
-                get_batches(rate_entry.sets, "Tar")
-            )
-        } else {
-            pid_entry.filter_fft.tar_unfiltered = null
-        }
-
-        // Filtered target: PID.Tar (already unit-scaled during load)
-        pid_entry.filter_fft.tar_filtered = run_windowed_fft(
-            get_batches(pid_entry.sets, "Tar")
-        )
+        // RATE desired rates and PID.Tar are both in degrees per second after loading.
+        const raw = get_batches(rate_entry.sets, "Tar")
+        const filtered = get_batches(pid_entry.sets, "Tar")
+        pid_entry.filter_fft.tar_paired = run_target_comparison(raw, filtered)
+        pid_entry.filter_fft.tar_unfiltered = standalone_target(raw)
+        pid_entry.filter_fft.tar_filtered = standalone_target(filtered)
 
         // Unfiltered error: Tar - Act (before error filter, both already unit-scaled)
         pid_entry.filter_fft.err_unfiltered = run_windowed_fft(
@@ -1649,30 +1711,34 @@ function redraw_filter_plots() {
 
     const fft_cache = pid_entry.filter_fft
 
-    // Compute a mean amplitude spectrum for a fft_data object over the selected time range.
-    // Returns {x, y} ready for Plotly, or {x:[], y:[]} if no data.
-    function compute_mean_spectrum(fft_data) {
-        if (fft_data == null || fft_data.time.length === 0) return { x: [], y: [] }
+    // Use the same time bounds for both sides of the target comparison and for standalone traces.
+    const start_time = parseFloat(document.getElementById("TimeStart").value)
+    const end_time = parseFloat(document.getElementById("TimeEnd").value)
+    function select_target_windows({ time, spectra }) {
+        return spectra.filter((window, i) => selected_sets[window.set_index] && time[i] >= start_time && time[i] <= end_time)
+    }
 
-        const start_idx = find_start_index(fft_data.time)
-        const end_idx   = find_end_index(fft_data.time) + 1
-        const windows = fft_data.spectra.slice(start_idx, end_idx).filter(window => selected_sets[window.set_index])
-        if (windows.length === 0) return { x: [], y: [] }
-
-        // The slowest selected batch defines the frequencies supported by every window.
+    // These grids have the same length; the slowest covers only shared frequencies.
+    function slowest_bins(windows) {
         let bins = windows[0].bins
         for (const { bins: native_bins } of windows) {
             if (native_bins[1] < bins[1]) bins = native_bins
         }
 
+        return bins
+    }
+
+    function compute_mean_spectrum(windows, bins) {
+        if (windows.length === 0) return { x: [], y: [] }
+        bins ??= slowest_bins(windows)
         const sum = new Array(bins.length).fill(0)
-        for (const { bins: native_bins, spectrum } of windows) {
-            const values = amplitude_scale.fun(complex_abs(spectrum))
+        for (const { bins: native_bins, magnitude, correction, resolution } of windows) {
+            const values = amplitude_scale.fun(magnitude)
             const aligned = native_bins === bins ? values : linear_interp(values, native_bins, bins)
-            // PSD correction depends on the native bin width, before the spectra are averaged.
-            const correction = amplitude_scale.window_correction(fft_data.correction, native_bins[1])
+            // PSD correction uses the resolution of the unpadded window.
+            const scale = amplitude_scale.window_correction(correction, resolution)
             for (let j = 0; j < sum.length; j++) {
-                sum[j] += aligned[j] * correction
+                sum[j] += aligned[j] * scale
             }
         }
 
@@ -1682,8 +1748,28 @@ function redraw_filter_plots() {
     const hovertemplate = "<extra></extra>%{meta}<br>" + frequency_scale.hover("x") + "<br>" + amplitude_scale.hover("y")
 
     // --- Target filter plot ---
-    const tar_unfilt = compute_mean_spectrum(fft_cache.tar_unfiltered)
-    const tar_filt   = compute_mean_spectrum(fft_cache.tar_filtered)
+    const pairs = select_target_windows(fft_cache.tar_paired)
+    let raw_windows = [], filtered_windows = [], bins, target_status = ""
+    if (pairs.length > 0) {
+        bins = slowest_bins(pairs)
+        raw_windows = pairs.map(pair => pair.raw)
+        filtered_windows = pairs.map(pair => pair.filtered)
+    } else if (selected_sets.some(Boolean)) {
+        const raw = select_target_windows(fft_cache.tar_unfiltered())
+        const filtered = select_target_windows(fft_cache.tar_filtered())
+        if (raw.length > 0 && filtered.length === 0) {
+            raw_windows = raw
+            target_status = "Only RATE has target FFT windows in this selection. No filter comparison is available."
+        } else if (filtered.length > 0 && raw.length === 0) {
+            filtered_windows = filtered
+            target_status = "Only PID has target FFT windows in this selection. No filter comparison is available."
+        } else {
+            target_status = "No shared RATE and PID target FFT windows in this selection."
+        }
+    }
+    const tar_unfilt = compute_mean_spectrum(raw_windows, bins)
+    const tar_filt   = compute_mean_spectrum(filtered_windows, bins)
+    document.getElementById("TargetFilterStatus").textContent = target_status
 
     target_filter_plot.data[0].x = tar_unfilt.x
     target_filter_plot.data[0].y = tar_unfilt.y
@@ -1706,8 +1792,13 @@ function redraw_filter_plots() {
     render_filter_info("TargetFilterInfo", pid_entry, visible_pid_sets, "Target_filter", "Notch_target")
 
     // --- Error filter plot ---
-    const err_unfilt = compute_mean_spectrum(fft_cache.err_unfiltered)
-    const err_filt   = compute_mean_spectrum(fft_cache.err_filtered)
+    function error_spectrum({ time, spectra }) {
+        const start = find_start_index(time)
+        const end = find_end_index(time) + 1
+        return compute_mean_spectrum(spectra.slice(start, end).filter(window => selected_sets[window.set_index]))
+    }
+    const err_unfilt = error_spectrum(fft_cache.err_unfiltered)
+    const err_filt   = error_spectrum(fft_cache.err_filtered)
 
     error_filter_plot.data[0].x = err_unfilt.x
     error_filter_plot.data[0].y = err_unfilt.y

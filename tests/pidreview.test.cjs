@@ -93,6 +93,7 @@ async function loadReview(messages) {
         errorTraces: context.error_filter_plot.data,
         filterLayouts: {target: context.target_filter_plot.layout, error: context.error_filter_plot.layout},
         filterInfo: plot => elements.get(plot === 'target' ? 'TargetFilterInfo' : 'ErrorFilterInfo').innerHTML,
+        targetStatus: () => context.document.getElementById('TargetFilterStatus').textContent,
         filtersVisible: () => elements.get('FilterPlotsSection').style.display !== 'none',
         setTestVisible(testNumber, visible) {
             const checkbox = elements.get(`set_selection_${testNumber - 1}`);
@@ -140,6 +141,69 @@ test('Copter target spectra agree with the filters off when RATE is logged in de
     // Both 4.6.3 and 4.7.3 log RATE in degrees per second and Copter PID targets in radians per second.
     const review = await loadReview(copterMessages(sine(5)));
     assertTargetPeaks(review.targetTraces, 5);
+});
+
+test('target spectra exclude windows from intervals recorded by only one stream', async () => {
+    const laterTimes = time.map(t => t + 4);
+    const early = sine(4);
+    const later = sine(12, laterTimes);
+
+    for (const missingEarly of ['RATE', 'PIDR']) {
+        const messages = copterMessages([...early, ...later], [...TimeUS, ...timestamps(laterTimes)]);
+        messages[missingEarly] = missingEarly === 'RATE' ? rateMessage(later, timestamps(laterTimes)) :
+            pidMessage(radians(later), timestamps(laterTimes));
+        const review = await loadReview(messages);
+
+        for (const axis of ['RATE_R', 'PIDR']) {
+            review.selectAxis(axis);
+            assertTargetPeaks(review.targetTraces, 12);
+        }
+    }
+});
+
+test('target spectra use the shared part of a partially logged batch', async () => {
+    const messageTimes = [...time, ...time.map(t => t + time.length / sampleRate)];
+    const mixedTarget = [...sine(20), ...sine(5)];
+    const laterTimes = messageTimes.slice(time.length);
+    const messages = copterMessages(mixedTarget, timestamps(messageTimes));
+    messages.PIDR = pidMessage(radians(sine(5)), timestamps(laterTimes));
+
+    const review = await loadReview(messages);
+    assertTargetPeaks(review.targetTraces, 5);
+});
+
+test('paired target spectra use the same duration and frequency range at different logging rates', async () => {
+    const pidTimes = Array.from({length: time.length * 2}, (_, i) => 0.0002 + i / (sampleRate * 2));
+    const messages = copterMessages(sine(12));
+    messages.PIDR = pidMessage(radians(sine(5, pidTimes)), timestamps(pidTimes));
+
+    const review = await loadReview(messages);
+    const [raw, filtered] = review.targetTraces;
+    const peak = trace => trace.y[trace.x.indexOf(frequency)];
+    assert.deepEqual(Array.from(filtered.x), Array.from(raw.x));
+    assert.equal(raw.x.at(-1), sampleRate / 2);
+    assert.ok(Math.abs(peak(raw) - 12) < 0.01);
+    assert.ok(Math.abs(peak(filtered) - 5) < 0.01);
+
+    review.showPSD();
+    assert.ok(Math.abs(peak(filtered) - peak(raw) - 20 * Math.log10(5 / 12)) < 0.1,
+        'different logging rates should not add a PSD offset to the measured attenuation');
+});
+
+test('disjoint RATE and PID intervals do not appear as a filter comparison', async () => {
+    const messages = copterMessages(sine(4));
+    const laterTimes = time.map(t => t + 4);
+    messages.PIDR = pidMessage(radians(sine(12, laterTimes)), timestamps(laterTimes));
+    const review = await loadReview(messages);
+
+    for (const trace of review.targetTraces) assert.equal(trace.x.length, 0);
+    assert.match(review.targetStatus(), /no shared/i);
+
+    review.selectTimeRange(4, 7);
+    const [raw, filtered] = review.targetTraces;
+    assert.equal(raw.x.length, 0);
+    assert.ok(Math.abs(filtered.y[filtered.x.indexOf(frequency)] - 12) < 0.01);
+    assert.match(review.targetStatus(), /only PID/i);
 });
 
 function quadPlaneMessages() {
@@ -347,10 +411,12 @@ test('a RATE test keeps its own windows when its paired PID skips that interval'
     const peak = raw.y[raw.x.indexOf(frequency)];
     assert.ok(Math.abs(peak - 8) < 0.01, `expected only the middle RATE test, got ${peak} deg/s`);
     for (const trace of [filtered, ...review.errorTraces]) assert.equal(trace.x.length, 0);
+    assert.match(review.targetStatus(), /only RATE/i);
     assert.deepEqual(filterLines(review, 'target'), []);
 
     review.setTestVisible(3, true);
     review.setTestVisible(2, false);
     assertTargetPeaks(review.targetTraces, 12);
+    assert.equal(review.targetStatus(), '');
     assert.match(review.filterInfo('target'), /FILT1_NOTCH_Q = 8\.00/);
 });
