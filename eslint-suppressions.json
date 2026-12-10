@@ -95,7 +95,7 @@
   },
   "PIDReview/PIDReview.js": {
     "no-unused-vars": {
-      "count": 3
+      "count": 1
     }
   },
   "SimpleGCS/commands.js": {

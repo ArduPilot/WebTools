@@ -110,12 +110,6 @@ function load_log(log_file) {
 
 function plot_log() {
 
-    // micro seconds to seconds helpers
-    const US2S = 1 / 1000000
-    function TimeUS_to_seconds(TimeUS) {
-        return array_scale(TimeUS, US2S)
-    }
-
     let stats = log.stats()
     if (stats == null) {
         alert("Failed to get stats")

@@ -755,34 +755,6 @@ function apply_params(ret, raw, params, motor) {
     }
 }
 
-// Look through time array and return first index before start time
-function find_start_index(time) {
-    const start_time = parseFloat(document.getElementById("TimeStart").value)
-
-    var start_index = 0
-    for (let j = 0; j<time.length; j++) {
-        // Move forward start index while time is less than start time
-        if (time[j] < start_time) {
-            start_index = j
-        }
-    }
-    return start_index
-}
-
-// Look through time array and return first index after end time
-function find_end_index(time) {
-    const end_time = parseFloat(document.getElementById("TimeEnd").value)
-
-    var end_index = 0
-    for (let j = 0; j<time.length-1; j++) {
-        // Move forward end index while time is less than end time
-        if (time[j] <= end_time) {
-            end_index = j + 1
-        }
-    }
-    return end_index
-}
-
 // Run all calculation steps
 // Update the expected earth field from the location inputs, return false if there is no valid location
 function update_earth_field() {
@@ -997,9 +969,8 @@ function check_orientation() {
         const fix = (option == 1) || (option == 2)
         const include_45 = (option == 2)
 
-        // Find the start and end index
-        const start_index = find_start_index(MAG_Data[i].time)
-        const end_index = find_end_index(MAG_Data[i].time)+1
+        const [start_index, last_index] = get_time_range_indices(MAG_Data[i].time, ...get_selected_time_range())
+        const end_index = last_index + 1
         const num_samples = end_index - start_index
 
         // Get weighting based on bins
@@ -1301,9 +1272,8 @@ function fit() {
             continue
         }
 
-        // Find the start and end index
-        const start_index = find_start_index(MAG_Data[i].time)
-        const end_index = find_end_index(MAG_Data[i].time)+1
+        const [start_index, last_index] = get_time_range_indices(MAG_Data[i].time, ...get_selected_time_range())
+        const end_index = last_index + 1
         const num_samples = end_index - start_index
 
         // Get weighting based on bins
@@ -1762,12 +1732,6 @@ async function load(log_file) {
     if (!("MAG" in log.messageTypes) || !("instances" in log.messageTypes.MAG)) {
         alert("No compass data in log")
         return
-    }
-
-    // micro seconds to seconds helpers
-    const US2S = 1 / 1000000
-    function TimeUS_to_seconds(TimeUS) {
-        return array_scale(TimeUS, US2S)
     }
 
     // Plot flight data from log
