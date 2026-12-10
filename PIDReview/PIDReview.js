@@ -961,14 +961,12 @@ function add_param_sets() {
     document.getElementById("PIDX_I").disabled = !have_all
     document.getElementById("PIDX_D").disabled = !have_all
     document.getElementById("PIDX_FF").disabled = !have_all
-    document.getElementById("PIDX_DFF").disabled = !have_all
 
     document.getElementById("Spec_Err").disabled = !have_all
     document.getElementById("Spec_P").disabled = !have_all
     document.getElementById("Spec_I").disabled = !have_all
     document.getElementById("Spec_D").disabled = !have_all
     document.getElementById("Spec_FF").disabled = !have_all
-    document.getElementById("Spec_DFF").disabled = !have_all
 
     // DFF is only available in newer firmware logs
     const have_DFF = have_all && PID.sets.some(set => set != null && set.some(batch => batch.DFF != null))
@@ -1878,7 +1876,8 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
 
         // LPF line
         if (lpf_val != null) {
-            html += `<b>${lpf_param_name}</b> = ${lpf_val.toFixed(1)} Hz — 1st-order LPF cut-off frequency`
+            const description = lpf_val === 0 ? "disabled" : `${lpf_val.toFixed(1)} Hz — 1st-order LPF cut-off frequency`
+            html += `<b>${lpf_param_name}</b> = ${description}`
         }
 
         // Notch line (only when index != 0)
@@ -1909,10 +1908,13 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
     const all_same = rows.every(r => r.html === rows[0].html)
 
     let out = ""
-    for (const row of rows) {
-        if (!all_same && row.label) out += `<b>${row.label}:</b> `
-        out += row.html
-        if (!all_same) out += "<br>"
+    if (all_same) {
+        out = rows[0].html
+    } else {
+        for (const row of rows) {
+            if (row.label) out += `<b>${row.label}:</b> `
+            out += row.html + "<br>"
+        }
     }
     if (has_logged_notch) {
         out += "<p>The shaded band shows the logged configuration. After an edit to Q or attenuation alone, ArduPilot may keep the previous coefficients until the center frequency or controller sample rate changes.</p>"
