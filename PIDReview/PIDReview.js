@@ -620,29 +620,24 @@ function calculate_filter_ffts() {
     for (let j = 1; j < real_len - 1; j++) norm_scale[j] = mid_scale
     norm_scale[real_len - 1] = end_scale
 
-    // Compute per-window FFT for a flat list of {time, data, sample_rate} batches.
-    // Returns {bins, average_sample_rate, window_size, correction, time, spectra} or null.
+    const bins_by_rate = new Map()
+
+    // Compute per-window FFTs and retain each batch's native frequency grid.
     function run_windowed_fft(batches) {
-        let sample_rate_sum = 0, sample_rate_count = 0
-        for (const b of batches) {
-            if (b.data.length >= window_size) {
-                sample_rate_sum += b.sample_rate
-                sample_rate_count++
-            }
-        }
-        if (sample_rate_sum === 0) return null
-
-        const sample_time = sample_rate_count / sample_rate_sum
         const fft_buf = fft_lib.createComplexArray()
-        const time_arr = []
-        const spectra_arr = []
+        const time = []
+        const spectra = []
 
         for (const b of batches) {
-            if (b.data.length < window_size) continue
+            if (b.data.length < window_size || !Number.isFinite(b.sample_rate) || b.sample_rate <= 0) continue
+            if (!bins_by_rate.has(b.sample_rate)) {
+                bins_by_rate.set(b.sample_rate, rfft_freq(window_size, 1 / b.sample_rate))
+            }
+            const bins = bins_by_rate.get(b.sample_rate)
             const num_win = Math.floor((b.data.length - window_size) / window_spacing) + 1
             for (let i = 0; i < num_win; i++) {
                 const ws = i * window_spacing
-                time_arr.push(b.time[0] + (ws + window_size * 0.5) * sample_time)
+                time.push(b.time[ws + window_size / 2])
 
                 const windowed = new Array(window_size)
                 for (let j = 0; j < window_size; j++) windowed[j] = b.data[ws + j] * windowing_fn[j]
@@ -654,20 +649,11 @@ function calculate_filter_ffts() {
                     spectrum[0][j] = fft_buf[j * 2]     * norm_scale[j]
                     spectrum[1][j] = fft_buf[j * 2 + 1] * norm_scale[j]
                 }
-                spectra_arr.push(spectrum)
+                spectra.push({ bins, spectrum })
             }
         }
 
-        if (time_arr.length === 0) return null
-
-        return {
-            bins: rfft_freq(window_size, sample_time),
-            average_sample_rate: 1 / sample_time,
-            window_size: window_size,
-            correction: window_correction_obj,
-            time: time_arr,
-            spectra: spectra_arr
-        }
+        return time.length > 0 ? { time, spectra, correction: window_correction_obj } : null
     }
 
     // Collect flat batch list from sets array, optionally transforming data.
@@ -1656,23 +1642,31 @@ function redraw_filter_plots() {
     function compute_mean_spectrum(fft_data) {
         if (fft_data == null || fft_data.time.length === 0) return { x: [], y: [] }
 
-        const FFT_resolution = fft_data.average_sample_rate / fft_data.window_size
-        const window_corr = amplitude_scale.window_correction(fft_data.correction, FFT_resolution)
-        const scaled_bins = frequency_scale.fun(fft_data.bins)
-
         const start_idx = find_start_index(fft_data.time)
         const end_idx   = find_end_index(fft_data.time) + 1
         const mean_len  = end_idx - start_idx
         if (mean_len <= 0 || start_idx >= fft_data.spectra.length) return { x: [], y: [] }
 
-        const num_bins = fft_data.spectra[start_idx][0].length
-        let mean = new Array(num_bins).fill(0)
-        for (let k = start_idx; k < end_idx; k++) {
-            mean = array_add(mean, amplitude_scale.fun(complex_abs(fft_data.spectra[k])))
+        // The slowest selected batch defines the frequencies supported by every window.
+        let bins = fft_data.spectra[start_idx].bins
+        for (let k = start_idx + 1; k < end_idx; k++) {
+            const native_bins = fft_data.spectra[k].bins
+            if (native_bins[1] < bins[1]) bins = native_bins
         }
 
-        const corrected = array_scale(mean, window_corr / mean_len)
-        return { x: scaled_bins, y: amplitude_scale.scale(corrected) }
+        const sum = new Array(bins.length).fill(0)
+        for (let k = start_idx; k < end_idx; k++) {
+            const { bins: native_bins, spectrum } = fft_data.spectra[k]
+            const values = amplitude_scale.fun(complex_abs(spectrum))
+            const aligned = native_bins === bins ? values : linear_interp(values, native_bins, bins)
+            // PSD correction depends on the native bin width, before the spectra are averaged.
+            const correction = amplitude_scale.window_correction(fft_data.correction, native_bins[1])
+            for (let j = 0; j < sum.length; j++) {
+                sum[j] += aligned[j] * correction
+            }
+        }
+
+        return { x: frequency_scale.fun(bins), y: amplitude_scale.scale(array_scale(sum, 1 / mean_len)) }
     }
 
     const hovertemplate = "<extra></extra>%{meta}<br>" + frequency_scale.hover("x") + "<br>" + amplitude_scale.hover("y")
