@@ -672,18 +672,14 @@ function calculate_filter_ffts() {
 
     // Collect flat batch list from sets array, optionally transforming data.
     // key_fn: string key name or function(batch) => Array
-    // unit_scale: numeric multiplier applied to the data, or null/1 for no scaling
-    function get_batches(sets_arr, key_fn, unit_scale) {
+    function get_batches(sets_arr, key_fn) {
         const batches = []
         if (sets_arr == null) return batches
         for (const set of sets_arr) {
             if (set == null) continue
             for (const batch of set) {
-                let d = typeof key_fn === 'function' ? key_fn(batch) : batch[key_fn]
+                const d = typeof key_fn === 'function' ? key_fn(batch) : batch[key_fn]
                 if (!d) continue
-                if (unit_scale != null && unit_scale !== 1.0) {
-                    d = array_scale(d, unit_scale)
-                }
                 batches.push({ time: batch.time, data: d, sample_rate: batch.sample_rate })
             }
         }
@@ -710,10 +706,10 @@ function calculate_filter_ffts() {
 
         pid_entry.filter_fft = {}
 
-        // Unfiltered target: RATE.RDes / PDes / YDes, scaled to PID units
+        // RATE.RDes / PDes / YDes are already logged in degrees per second.
         if (rate_entry != null) {
             pid_entry.filter_fft.tar_unfiltered = run_windowed_fft(
-                get_batches(rate_entry.sets, "Tar", pid_entry.unitScale)
+                get_batches(rate_entry.sets, "Tar")
             )
         } else {
             pid_entry.filter_fft.tar_unfiltered = null
@@ -721,7 +717,7 @@ function calculate_filter_ffts() {
 
         // Filtered target: PIDR.Tar (already unit-scaled during load)
         pid_entry.filter_fft.tar_filtered = run_windowed_fft(
-            get_batches(pid_entry.sets, "Tar", null)
+            get_batches(pid_entry.sets, "Tar")
         )
 
         // Unfiltered error: Tar - Act (before error filter, both already unit-scaled)
@@ -730,12 +726,12 @@ function calculate_filter_ffts() {
                 const arr = new Array(batch.Tar.length)
                 for (let i = 0; i < arr.length; i++) arr[i] = batch.Tar[i] - batch.Act[i]
                 return arr
-            }, null)
+            })
         )
 
         // Filtered error: PIDR.Err (already unit-scaled during load)
         pid_entry.filter_fft.err_filtered = run_windowed_fft(
-            get_batches(pid_entry.sets, "Err", null)
+            get_batches(pid_entry.sets, "Err")
         )
     }
 }

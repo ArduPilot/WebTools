@@ -1,10 +1,13 @@
 # PID Review
 
-A browser-based tool for analysing ArduPilot flight logs and evaluating PID tuning quality.
+A browser-based tool for analysing ArduPilot flight logs and evaluating PID tuning and PID notch filters quality.
 
 ## Requirements
 
-Set the **PID** bit of the `LOG_BITMASK` parameter before flying to record PID messages (`PIDR`, `PIDP`, `PIDY`, `PIQR`, `PIQP`, `PIQY`, `PIDS`, `PIDA`) and enable the full set of analysis features. When PID messages are unavailable, the tool can fall back to the less detailed `RATE` messages where supported; `RATE` logging is enabled by default. Without either usable PID or RATE messages, the tool will have no data to analyse.
+Set the **PID** bit of the `LOG_BITMASK` parameter before flying to record PID messages (`PIDR`, `PIDP`, `PIDY`, `PIQR`, `PIQP`, `PIQY`, `PIDS`, `PIDA`) and enable the full set of analysis features.
+When PID messages are unavailable, the tool can fall back to the less detailed `RATE` messages where supported;
+`RATE` logging is enabled by default.
+Without either usable PID or RATE messages, the tool will have no data to analyse.
 
 ## Supported vehicles
 
@@ -80,7 +83,7 @@ Both filter plots share the same frequency axis zoom/pan as the main FFT plot.
 
 Estimates the closed-loop step response from the flight data using a Wiener-filter / transfer-function approach between the target and actual signals.
 Individual window estimates are shown in grey; the mean response is shown as a coloured line.
-Useful for evaluating rise time, overshoot, and overall damping without requiring a dedicated step-input manoeuvre.
+Useful for evaluating rise time, overshoot, and overall damping without requiring a dedicated step-input manoeuver.
 
 ### PID Spectrogram
 
