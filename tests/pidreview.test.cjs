@@ -28,7 +28,7 @@ function params(...Name) {
 
 const radians = degrees => degrees.map(value => value * Math.PI / 180);
 
-async function loadReview(messages) {
+async function loadReview(messages, windowSize = sampleRate) {
     class ParsedLog {
         messageTypes = messages;
         processData() {}
@@ -60,7 +60,7 @@ async function loadReview(messages) {
             },
         },
     });
-    context.document.getElementById('FFTWindow_size').value = sampleRate;
+    context.document.getElementById('FFTWindow_size').value = windowSize;
     for (const id of ['Tar_ShowLPF', 'Err_ShowLPF', 'Tar_ShowNotch', 'Err_ShowNotch']) {
         context.document.getElementById(id).disabled = true;
     }
@@ -95,6 +95,11 @@ async function loadReview(messages) {
         filterInfo: plot => elements.get(plot === 'target' ? 'TargetFilterInfo' : 'ErrorFilterInfo').innerHTML,
         targetStatus: () => context.document.getElementById('TargetFilterStatus').textContent,
         filtersVisible: () => elements.get('FilterPlotsSection').style.display !== 'none',
+        recalculate(windowSize) {
+            elements.get('FFTWindow_size').value = windowSize;
+            context.clear_calculation();
+            context.re_calc();
+        },
         setTestVisible(testNumber, visible) {
             const checkbox = elements.get(`set_selection_${testNumber - 1}`);
             assert.ok(checkbox && !checkbox.disabled, `Test ${testNumber} should be selectable`);
@@ -141,6 +146,39 @@ test('Copter target spectra agree with the filters off when RATE is logged in de
     // Both 4.6.3 and 4.7.3 log RATE in degrees per second and Copter PID targets in radians per second.
     const review = await loadReview(copterMessages(sine(5)));
     assertTargetPeaks(review.targetTraces, 5);
+});
+
+test('Calculate shows filter spectra as soon as the window fits the log', async () => {
+    const messages = copterMessages(sine(5));
+    messages.PIDR.Err = messages.PIDR.Tar;
+    const review = await loadReview(messages, 512);
+    const traces = [...review.targetTraces, ...review.errorTraces];
+    for (const trace of traces) assert.equal(trace.x.length, 0);
+
+    review.recalculate(sampleRate);
+
+    assertTargetPeaks(review.targetTraces, 5);
+    for (const trace of traces) {
+        assert.equal(trace.x.length, 33);
+        assert.ok(Math.abs(trace.y[trace.x.indexOf(frequency)] - 5) < 0.01);
+    }
+});
+
+test('Calculate selects newly eligible tests and keeps existing choices', async () => {
+    const runs = [time.slice(0, 96), time.map(t => t + 4), time.map(t => t + 8)];
+    const messages = copterMessages(runs.flatMap((run, i) => sine(4 * (i + 1), run)), timestamps(runs.flat()));
+    messages.PARM = {TimeUS: [0, 3.5e6, 7.5e6], Name: Array(3).fill('ATC_RAT_RLL_FLTT'), Value: [10, 20, 30]};
+    const review = await loadReview(messages, 128);
+    review.setTestVisible(3, false);
+
+    review.recalculate(sampleRate);
+
+    review.selectTimeRange(0, 2);
+    assertTargetPeaks(review.targetTraces, 4);
+    review.selectTimeRange(4, 7);
+    assertTargetPeaks(review.targetTraces, 8);
+    review.selectTimeRange(8, 11);
+    for (const trace of review.targetTraces) assert.equal(trace.x.length, 0, 'Test 3 should remain hidden');
 });
 
 test('target spectra exclude windows from intervals recorded by only one stream', async () => {
