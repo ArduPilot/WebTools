@@ -642,9 +642,7 @@ function calculate_filter_ffts() {
         const magnitude = new Array(frequency_bins.length)
         for (let j = 0; j < magnitude.length; j++) {
             const re = output[j * 2], im = output[j * 2 + 1]
-            // Normalize by the number of samples, excluding any zero padding.
-            const scale = (j === 0 || j === fft.size / 2 ? 1 : 2) / count
-            magnitude[j] = Math.sqrt(re * re + im * im) * scale
+            magnitude[j] = Math.sqrt(re * re + im * im) * rfft_bin_scale(j, fft.size, count)
         }
         return { bins: frequency_bins, magnitude, correction, resolution: batch.sample_rate / count, set_index: batch.set_index }
     }

@@ -256,6 +256,22 @@ test('disjoint RATE and PID intervals do not appear as a filter comparison', asy
     assert.match(review.targetStatus(), /only PID/i);
 });
 
+test('zero padding a target window preserves its mean and tone amplitude', async () => {
+    const fasterRate = 1.5 * sampleRate;
+    const fast = Array.from({length: 3 * fasterRate}, (_, i) => i / fasterRate);
+    const toneFrequency = 9;
+    const signal = times => times.map(t => 3 + 5 * Math.sin(2 * Math.PI * toneFrequency * t));
+    const messages = copterMessages(signal(time));
+    messages.PIDR = pidMessage(radians(signal(fast)), fast.map(t => t * 1e6));
+    const review = await loadReview(messages);
+
+    for (const trace of review.targetTraces) {
+        assert.ok(Math.abs(trace.y[0] - 3) < 0.01, 'the DC bin should report the mean');
+        const peak = trace.y[trace.x.indexOf(toneFrequency)];
+        assert.ok(Math.abs(peak - 5) < 0.01, `expected 5 deg/s at the tone, got ${peak}`);
+    }
+});
+
 test('mixed-rate target windows warn about apparent attenuation from aliasing', async () => {
     const slow = time.map(t => t + 4);
     const fast = Array.from({length: 2 * slow.length}, (_, i) => 4 + i / (2 * sampleRate));
