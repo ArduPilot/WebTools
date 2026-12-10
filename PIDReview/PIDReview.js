@@ -1622,9 +1622,16 @@ function get_notch_settings(set, notch_key) {
     return slot > 0 ? set.notches[slot] : undefined
 }
 
+function is_notch_slot(slot) {
+    // Older logs may omit the type; fall back to the logged notch parameters.
+    return slot?.TYPE == null || slot.TYPE === 1
+}
+
 function get_notch_band(set, notch_key) {
+    const slot = get_notch_settings(set, notch_key)
+    if (!is_notch_slot(slot)) return
     // Use the firmware defaults for Q and attenuation if the log omitted them.
-    const { NOTCH_FREQ: f, NOTCH_Q: q = 2, NOTCH_ATT: att = 40 } = get_notch_settings(set, notch_key) ?? {}
+    const { NOTCH_FREQ: f, NOTCH_Q: q = 2, NOTCH_ATT: att = 40 } = slot ?? {}
     const float_epsilon = 2 ** -23
     // ArduPilot rejects zero frequency or attenuation and requires f > bandwidth / 2.
     // The controller's own sample rate can differ from the logging rate.
@@ -1877,13 +1884,18 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
         if (notch_idx != null && notch_idx !== 0) {
             const n = Math.round(notch_idx)
             const fp = get_notch_settings(set, notch_key) || {}
-            const freq = fp.NOTCH_FREQ != null ? fp.NOTCH_FREQ.toFixed(1) + " Hz" : "?"
-            const q    = fp.NOTCH_Q   != null ? fp.NOTCH_Q.toFixed(2)   : "?"
-            const att  = fp.NOTCH_ATT != null ? fp.NOTCH_ATT.toFixed(1) + " dB" : "?"
             html += `<br><b>${notch_param_name}</b> = ${n} — `
-            html += `FILT${n}_NOTCH_FREQ = ${freq}, &nbsp;`
-            html += `FILT${n}_NOTCH_Q = ${q}, &nbsp;`
-            html += `FILT${n}_NOTCH_ATT = ${att}`
+            if (!is_notch_slot(fp)) {
+                html += `FILT${n}_TYPE = ${fp.TYPE} (no notch configured)`
+            } else if (fp.NOTCH_FREQ == null) {
+                html += "Notch frequency was not logged for this interval"
+            } else {
+                const q = fp.NOTCH_Q != null ? fp.NOTCH_Q.toFixed(2) : "?"
+                const att = fp.NOTCH_ATT != null ? fp.NOTCH_ATT.toFixed(1) + " dB" : "?"
+                html += `FILT${n}_NOTCH_FREQ = ${fp.NOTCH_FREQ.toFixed(1)} Hz, &nbsp;`
+                html += `FILT${n}_NOTCH_Q = ${q}, &nbsp;`
+                html += `FILT${n}_NOTCH_ATT = ${att}`
+            }
         }
 
         rows.push({ label: sets.length > 1 ? `Test ${i + 1}` : null, html })
@@ -2217,10 +2229,18 @@ async function load(log_file) {
     // Identify the global notch parameters and replay their values alongside the axis parameters.
     const notch_params = new Map()
     for (const name of new Set(PARM.Name)) {
-        const match = name.match(/^FILT(\d+)_(NOTCH_FREQ|NOTCH_Q|NOTCH_ATT)$/)
+        const match = name.match(/^FILT(\d+)_(TYPE|NOTCH_FREQ|NOTCH_Q|NOTCH_ATT)$/)
         if (match) notch_params.set(name, { slot: Number(match[1]), field: match[2] })
     }
     const filter_pid_ids = new Set(PID_log_messages.map(entry => entry.filter_pid_id))
+    let first_filter_sample_us = Infinity
+    if (notch_params.size > 0) {
+        for (const id of ["RATE", ...filter_pid_ids]) {
+            if (id != null && id in log.messageTypes) {
+                first_filter_sample_us = Math.min(first_filter_sample_us, log.get(id, "TimeUS")?.[0] ?? Infinity)
+            }
+        }
+    }
 
     for (const entry of PID_log_messages) {
         entry.params = { prefix: null, sets: [] }
@@ -2243,12 +2263,17 @@ async function load(log_file) {
                 const notch = tracks_notches ? notch_params.get(param_name) : undefined
                 if (key == null && notch == null) continue
 
-                const time = PARM.TimeUS[j] * US2S
+                const time_us = PARM.TimeUS[j]
+                const time = time_us * US2S
                 const value = PARM.Value[j]
-                const previous = notch == null ? param_values[key] : param_values.notches[notch.slot]?.[notch.field]
-                const affects_test = notch == null || notch.slot === Math.round(param_values.Notch_target) ||
-                    notch.slot === Math.round(param_values.Notch_error)
-                if (affects_test && previous != null && previous !== value) {
+                const slot = notch == null ? undefined : param_values.notches[notch.slot]
+                const previous = notch == null ? param_values[key] : slot?.[notch.field]
+                const affects_test = notch == null || ((notch.field === "TYPE" || is_notch_slot(slot)) &&
+                    (notch.slot === Math.round(param_values.Notch_target) || notch.slot === Math.round(param_values.Notch_error)))
+                // Startup snapshots include the parameter default. Older logs may only have timestamps.
+                // A first runtime value must not be assigned to windows before it was recorded.
+                const runtime_notch = notch != null && time_us > first_filter_sample_us && !Number.isFinite(PARM.Default?.[j])
+                if (affects_test && (previous != null || runtime_notch) && previous !== value) {
                     if (last_set_end == null || time - last_set_end > 1.0) {
                         // Save the old settings before the first change in a group.
                         last_set_end = time
@@ -2265,7 +2290,7 @@ async function load(log_file) {
                     // Replace only the changed slot so saved tests keep their snapshots.
                     param_values.notches = {
                         ...param_values.notches,
-                        [notch.slot]: { ...param_values.notches[notch.slot], [notch.field]: value },
+                        [notch.slot]: { ...slot, [notch.field]: value },
                     }
                 }
             }

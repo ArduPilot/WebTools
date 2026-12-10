@@ -446,6 +446,50 @@ function filterLines(review, plot) {
     return Array.from(review.filterLayouts[plot].shapes.filter(shape => shape.type === 'line'), shape => shape.x0);
 }
 
+test('a notch enabled during the log does not appear on earlier spectra', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1, FILT1_TYPE: 0,
+    }, {FILT1_TYPE: 1, FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT1_NOTCH_ATT: 40}));
+
+    for (const axis of ['PIDR', 'RATE_R']) {
+        review.selectAxis(axis);
+        review.selectTimeRange(0, 3);
+        assertTargetPeaks(review.targetTraces, 4);
+        for (const plot of ['target', 'error']) {
+            assert.equal(review.filterLayouts[plot].shapes.length, 0);
+            assert.match(review.filterInfo(plot), /FILT1_TYPE = 0.*no notch configured/i);
+            assert.doesNotMatch(review.filterInfo(plot), /16\.0 Hz/);
+        }
+
+        review.selectTimeRange(4, 7);
+        assertTargetPeaks(review.targetTraces, 12);
+        for (const plot of ['target', 'error']) {
+            assert.deepEqual(filterLines(review, plot), [16]);
+            assert.match(review.filterInfo(plot), /FILT1_NOTCH_FREQ = 16\.0 Hz/);
+        }
+    }
+});
+
+test('without a slot type, the first runtime notch frequency applies only to later windows', async () => {
+    const review = await loadReview(twoFilterTests({ATC_RAT_RLL_NTF: 1}, {FILT1_NOTCH_FREQ: 16}));
+    review.selectTimeRange(0, 3);
+    assert.deepEqual(filterLines(review, 'target'), []);
+    assert.match(review.filterInfo('target'), /notch frequency was not logged/i);
+    review.selectTimeRange(4, 7);
+    assert.deepEqual(filterLines(review, 'target'), [16]);
+});
+
+test('late startup snapshot values still describe the first notch windows', async () => {
+    const messages = twoFilterTests({ATC_RAT_RLL_NTF: 1, FILT1_TYPE: 1}, {FILT1_NOTCH_FREQ: 16});
+    // ArduPilot can interleave startup PARM records (with finite defaults) and data packets.
+    messages.PARM.TimeUS[2] = 0.75e6;
+    messages.PARM.Default = [0, 0, 0];
+    const review = await loadReview(messages);
+    review.selectTimeRange(0, 0.5);
+    assert.deepEqual(filterLines(review, 'target'), [16]);
+    assertTargetPeaks(review.targetTraces, 4);
+});
+
 test('a time range inside a log gap clears both filter plots and their settings', async () => {
     const review = await loadReview(twoFilterTests({
         ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_FLTE: 11,
