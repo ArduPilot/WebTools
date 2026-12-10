@@ -313,6 +313,56 @@ function filterLines(review, plot) {
     return Array.from(review.filterLayouts[plot].shapes.filter(shape => shape.type === 'line'), shape => shape.x0);
 }
 
+test('a time range inside a log gap clears both filter plots and their settings', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_FLTE: 11,
+    }, {ATC_RAT_RLL_FLTT: 20, ATC_RAT_RLL_FLTE: 21}));
+
+    // The first batch ends at 3 s, and the next starts at 4 s.
+    review.selectTimeRange(3.2, 3.4);
+    for (const [plot, traces] of [['target', review.targetTraces], ['error', review.errorTraces]]) {
+        for (const trace of traces) {
+            assert.equal(trace.x.length, 0, `${plot} spectrum must not include windows outside the range`);
+            assert.equal(trace.y.length, 0);
+        }
+    }
+    for (const plot of ['target', 'error']) {
+        assert.equal(review.filterLayouts[plot].shapes.length, 0, `${plot} filter markers`);
+        assert.equal(review.filterInfo(plot), '', `${plot} filter settings`);
+    }
+});
+
+test('filter annotations describe only tests with windows in the selected time range', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_FLTE: 11, ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1,
+        FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT2_NOTCH_FREQ: 24, FILT2_NOTCH_Q: 4,
+    }, {ATC_RAT_RLL_FLTT: 20, ATC_RAT_RLL_FLTE: 21, ATC_RAT_RLL_NTF: 2, ATC_RAT_RLL_NEF: 2}));
+
+    // Select only the last FFT window in Test 1, whose center is exactly at the start.
+    review.selectTimeRange(2.5, 4);
+    assert.deepEqual(filterLines(review, 'target'), [10, 16]);
+    assert.deepEqual(filterLines(review, 'error'), [11, 16]);
+    for (const plot of ['target', 'error']) {
+        const bands = review.filterLayouts[plot].shapes.filter(shape => shape.type === 'rect');
+        assert.deepEqual(Array.from(bands, shape => [shape.x0, shape.x1]), [[12, 20]]);
+        assert.match(review.filterInfo(plot), /FILT1_NOTCH_FREQ = 16\.0 Hz/);
+        assert.doesNotMatch(review.filterInfo(plot), /FILT2/);
+    }
+    assertTargetPeaks(review.targetTraces, 4);
+    for (const trace of review.errorTraces) {
+        assert.ok(Math.abs(trace.y[trace.x.indexOf(frequency)] - 4) < 0.01);
+    }
+
+    // Select only the first FFT window in Test 2, whose center is exactly at the end.
+    review.selectTimeRange(4, 4.5);
+    assert.deepEqual(filterLines(review, 'target'), [20, 24]);
+    assert.deepEqual(filterLines(review, 'error'), [21, 24]);
+    assertTargetPeaks(review.targetTraces, 12);
+    for (const trace of review.errorTraces) {
+        assert.ok(Math.abs(trace.y[trace.x.indexOf(frequency)] - 12) < 0.01);
+    }
+});
+
 test('PID and RATE test checkboxes update both filter spectra, markers and details', async () => {
     const review = await loadReview(twoFilterTests({
         ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_FLTE: 11, ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1,
