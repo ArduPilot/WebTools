@@ -32,6 +32,12 @@ class RPMTarget extends NotchTarget {
             this.data.value = log.get(msg_name, "rpm" + instance)
 
         }
+
+        // Negative is unhealthy, zero is stopped
+        if (this.have_data()) {
+            const rpm = Array.from(this.data.value, (value) => (value >= 0) ? value : NaN)
+            this.rotor_speeds = this.build_rotor_speed(this.name, this.data.time, rpm)
+        }
     }
 
     get_target(config, rpm) {

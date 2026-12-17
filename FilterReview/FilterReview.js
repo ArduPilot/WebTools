@@ -498,6 +498,27 @@ function reset() {
         Spectrogram.data[i].x = []
         Spectrogram.data[i].y = []
     }
+    Campbell.data[0].x = []
+    Campbell.data[0].z = []
+    for (let i = 1; i < Campbell.data.length; i++) {
+        Campbell.data[i].x = []
+        Campbell.data[i].y = []
+    }
+    document.getElementById("CampbellSpeed").replaceChildren()
+    document.getElementById("CampbellSpeed").disabled = true
+    document.getElementById("CampbellNote").textContent = ""
+    document.getElementById("Campbell").hidden = false
+    document.getElementById("CampbellWindow").disabled = true
+    document.getElementById("CampbellWindowInfo").textContent = ""
+    document.getElementById("CampbellCalculate").disabled = true
+    document.getElementById("CampbellPre").disabled = true
+    document.getElementById("CampbellPost").disabled = true
+    document.getElementById("CampbellEstPost").disabled = true
+    document.getElementById("CampbellHarmonicsInfo").textContent = ""
+    document.getElementById("CampbellFilters").disabled = true
+    for (let i = 0; i < num_notches; i++) {
+        document.getElementById("CampbellHarmonics" + (i+1)).hidden = true
+    }
 
     // Reset FFT plot notch selection
     for (let i = 0; i < num_notches; i++) {
@@ -506,6 +527,10 @@ function reset() {
         check.checked = false
 
         check = document.getElementById("SpecNotch" + (i+1) + "Show")
+        check.disabled = true
+        check.checked = true
+
+        check = document.getElementById("CampbellNotch" + (i+1) + "Show")
         check.disabled = true
         check.checked = true
     }
@@ -545,6 +570,7 @@ function reset() {
 
 // Setup plots with no data
 var Spectrogram = {}
+var Campbell = {}
 var fft_plot = {}
 var Bode = {}
 var flight_data = {}
@@ -802,16 +828,52 @@ function setup_plots() {
     Plotly.purge(plot)
     Plotly.newPlot(plot, Spectrogram.data, Spectrogram.layout, {displaylogo: false})
 
+    // Campbell plot setup
+    Campbell.data = [{
+        type: "heatmap",
+        colorbar: {title: {side: "right", text: ""}, orientation: "h", ypad: 0},
+        transpose: true,
+        z: [],
+        hovertemplate: ""
+    }]
+
+    // Add tracking lines, black to stand out from the heatmap
+    for (let i = 0; i < num_notches; i++) {
+        for (let j = 0; j < max_num_harmonics; j++) {
+            Campbell.data.push({
+                type: "scatter",
+                mode: "lines",
+                line: { width: 0.75, dash: notch_dash[i], color: "black" },
+                visible: false,
+                meta: "Notch " + (i+1) + "<br>" + ((j == 0) ? "Fundamental" : "Harmonic " + (j+1))
+            })
+        }
+    }
+
+    Campbell.layout = {
+        xaxis: {title: {text: "RPM"}, zeroline: false, showline: true, mirror: true },
+        yaxis: {title: {text: frequency_scale.label }, type: "linear", zeroline: false, showline: true, mirror: true },
+        showlegend: true,
+        legend: {itemclick: false, itemdoubleclick: false },
+        margin: { b: 50, l: 50, r: 50, t: 0 }
+    }
+
+    plot = document.getElementById("Campbell")
+    Plotly.purge(plot)
+    Plotly.newPlot(plot, Campbell.data, Campbell.layout, {displaylogo: false})
+
     // Link all frequency axis
     link_plot_axis_range([["FFTPlot", "x", "", fft_plot],
                           ["Bode", "x", "", Bode],
                           ["Bode", "x", "2", Bode],
-                          ["Spectrogram", "y", "", Spectrogram]])
+                          ["Spectrogram", "y", "", Spectrogram],
+                          ["Campbell", "y", "", Campbell]])
 
     // Link all reset calls
     link_plot_reset([["FFTPlot", fft_plot],
                      ["Bode", Bode],
-                     ["Spectrogram", Spectrogram]])
+                     ["Spectrogram", Spectrogram],
+                     ["Campbell", Campbell]])
 
 }
 
@@ -850,6 +912,57 @@ function clear_calculation() {
         }
         Gyro_batch[i].FFT = null
     }
+}
+
+// Set the Campbell plot slider to the window size in use
+function update_window_slider() {
+    const slider = document.getElementById("CampbellWindow")
+    const exponent = Math.log2(parseFloat(document.getElementById("FFTWindow_size").value))
+
+    // Every gyro must have at least one continuous section as long as the window
+    let max_exponent = 13
+    for (const batch of Gyro_batch) {
+        if (batch != null) {
+            const longest = batch.reduce((length, section) => Math.max(length, section.x.length), 0)
+            max_exponent = Math.min(max_exponent, Math.floor(Math.log2(longest)))
+        }
+    }
+
+    slider.min = Math.min(7, exponent)
+    slider.max = Math.max(max_exponent, exponent)
+    slider.value = exponent
+    update_window_info()
+}
+
+// Show the resolution that the window size on the slider gives
+function update_window_info() {
+    const window_size = 2 ** document.getElementById("CampbellWindow").value
+    const { gyro_instance } = get_spectrogram_selection()
+    const batch = Gyro_batch.find((batch) => (batch != null) && (batch.sensor_num == gyro_instance))
+
+    let info = ""
+    if (batch != null) {
+        const resolution = batch[0].sample_rate / window_size
+        info = window_size + ", resolution " + resolution.toFixed(2) + " Hz, " + (resolution * 60).toFixed(0) + " RPM"
+    }
+    document.getElementById("CampbellWindowInfo").textContent = info
+}
+
+// Recalculate everything with the window size on the slider
+function recalculate_window() {
+    const window_size = 2 ** document.getElementById("CampbellWindow").value
+    let input
+    if (Gyro_batch.type == "batch") {
+        // Number of windows that fit in a batch with 50% overlap
+        const batch = Gyro_batch.find((batch) => batch != null)
+        input = document.getElementById("FFTWindow_per_batch")
+        input.value = 2 * batch[0].x.length / window_size - 1
+    } else {
+        input = document.getElementById("FFTWindow_size")
+        input.value = window_size
+    }
+    input.dispatchEvent(new Event("change"))
+    re_calc()
 }
 
 // Re-run all FFT's
@@ -904,6 +1017,8 @@ function calculate() {
             document.getElementById("FFTWindow_size").value = window_size
         }
     }
+
+    update_window_slider()
 
     // Update filter pre-calc values, speeds up changing the filters
     for (let i = 0; i < Gyro_batch.length; i++) {
@@ -1343,7 +1458,7 @@ function redraw() {
 
     redraw_post_estimate_and_bode()
 
-    redraw_Spectrogram()
+    redraw_spectrogram_selection()
 
 }
 
@@ -1535,7 +1650,7 @@ function find_instance(gyro_instance, post_filter) {
     }
 }
 
-// Get the data selected for the spectrogram
+// Get the data selected for the spectrogram, the Campbell plot uses the same gyro and axis
 function get_spectrogram_selection() {
     var gyro_instance
     if (document.getElementById("SpecGyroInst0").checked) {
@@ -1559,7 +1674,16 @@ function get_spectrogram_selection() {
         axis = "z"
     }
 
-    return { batch_instance, axis, estimated }
+    return { gyro_instance, batch_instance, axis, estimated }
+}
+
+// Redraw both plots that use the spectrogram selection
+function redraw_spectrogram_selection() {
+    redraw_Spectrogram()
+    redraw_Campbell()
+
+    // Gyros can have different sample rates
+    update_window_info()
 }
 
 function redraw_Spectrogram() {
@@ -1745,6 +1869,295 @@ function redraw_Spectrogram() {
     }
 
     Plotly.redraw("Spectrogram")
+}
+
+// List the measured rotor speeds for the Campbell plot, the value is the index of the tracking method and of the speed
+function load_rotor_speeds() {
+    const select = document.getElementById("CampbellSpeed")
+    select.replaceChildren()
+    tracking_methods.forEach((method, i) => {
+        method.get_rotor_speeds().forEach((speed, j) => { select.add(new Option(speed.name, i + "," + j)) })
+    })
+    select.disabled = select.options.length == 0
+}
+
+// Rotor speed selected for the Campbell plot
+function get_rotor_speed() {
+    const value = document.getElementById("CampbellSpeed").value
+    if (value == "") {
+        return null
+    }
+    const [method, index] = value.split(",")
+    return tracking_methods[method].get_rotor_speeds()[index]
+}
+
+// Average spectrum at each rotor speed, speeds without any FFT windows are missing
+function get_speed_spectrum(speed, batch_instance, axis, estimated) {
+    const FFT = Gyro_batch[batch_instance].FFT
+
+    const FFT_resolution = FFT.average_sample_rate / FFT.window_size
+    const window_correction = amplitude_scale.window_correction(FFT.correction, FFT_resolution)
+    const quantization_correction = Gyro_batch.quantization_noise * amplitude_scale.quantization_correction(window_correction)
+
+    // One frequency bin of movement in the rotor frequency for each speed bin
+    const bin_width = FFT_resolution * 60
+
+    // Sum the spectrums in each speed bin
+    const window_rpm = linear_interp(speed.rpm, speed.time, FFT.time)
+    const start_index = find_start_index(FFT.time)
+    const end_index = find_end_index(FFT.time) + 1
+    const bins = new Map()
+    let missing = 0
+    for (let j = start_index; j < end_index; j++) {
+        if (!Number.isFinite(window_rpm[j])) {
+            missing++
+            continue
+        }
+
+        let amplitude = FFT[axis][j]
+        if (estimated) {
+            // Same method as the estimated post filter spectrum
+            const attenuation = complex_abs(FFT.H[j])
+            amplitude = array_offset(array_mul(array_offset(amplitude, -quantization_correction), attenuation), quantization_correction)
+        }
+        amplitude = amplitude_scale.fun(amplitude)
+
+        const index = Math.round(window_rpm[j] / bin_width)
+        const bin = bins.get(index)
+        if (bin == null) {
+            bins.set(index, { sum: amplitude, windows: [j] })
+        } else {
+            bin.sum = array_add(bin.sum, amplitude)
+            bin.windows.push(j)
+        }
+    }
+
+    // Get alias helper to fold down frequencies, if enabled
+    const alias = get_alias_obj(FFT)
+
+    // Take mean and apply selected scale
+    for (const bin of bins.values()) {
+        bin.mean = amplitude_scale.scale(alias.apply_amp(array_scale(bin.sum, window_correction / bin.windows.length)))
+    }
+
+    return { bins, bin_width, freq: alias.bins, time: FFT.time, missing, total: end_index - start_index }
+}
+
+// Average spectrum and notch frequencies at each rotor speed
+function redraw_Campbell() {
+
+    if (Gyro_batch == null) {
+        return
+    }
+
+    const plot = document.getElementById("Campbell")
+    const note = document.getElementById("CampbellNote")
+    const harmonics_info = document.getElementById("CampbellHarmonicsInfo")
+
+    // Show text in place of the plot if it can't be drawn
+    function no_plot(reason) {
+        plot.hidden = true
+        note.textContent = reason
+        harmonics_info.textContent = ""
+    }
+
+    const speed = get_rotor_speed()
+    if (speed == null) {
+        no_plot("No rotor speed in log, this plot needs ESC or RPM log messages with a speed above zero.")
+        return
+    }
+
+    if (Gyro_batch.some((batch) => (batch != null) && (batch.FFT == null))) {
+        // Leave the old plot, the same as the others
+        note.textContent = "FFT settings have changed, recalculate to update the plot."
+        return
+    }
+
+    const { gyro_instance, axis } = get_spectrogram_selection()
+    const post_filter = document.getElementById("CampbellPost").checked
+    const estimated = document.getElementById("CampbellEstPost").checked
+    const batch_instance = find_instance(gyro_instance, post_filter)
+    if (batch_instance == null) {
+        no_plot("No IMU data for this gyro and filtering selection.")
+        return
+    }
+
+    const spectrum = get_speed_spectrum(speed, batch_instance, axis, estimated)
+    if (spectrum.bins.size == 0) {
+        no_plot("No valid " + speed.name + " speed in the analysis time.")
+        return
+    }
+
+    // Always use the color range of the pre-filter data if there is any, so that filtering can be compared
+    let color_spectrum = spectrum
+    const pre_instance = find_instance(gyro_instance, false)
+    if ((post_filter || estimated) && (pre_instance != null)) {
+        color_spectrum = get_speed_spectrum(speed, pre_instance, axis, false)
+    }
+    let color_min = Infinity
+    let color_max = -Infinity
+    for (const bin of color_spectrum.bins.values()) {
+        for (const value of bin.mean) {
+            // Log of zero is not finite
+            if (Number.isFinite(value)) {
+                color_min = Math.min(color_min, value)
+                color_max = Math.max(color_max, value)
+            }
+        }
+    }
+
+    // Only the speeds with data and a blank either side of them, so a speed far from the rest does not need lots of
+    // blank columns. Blank where there is no FFT window at that speed.
+    const indexes = Array.from(spectrum.bins.keys()).sort((a, b) => a - b)
+    const columns = Array.from(new Set(indexes.flatMap((index) => [index - 1, index, index + 1])))
+        .filter((index) => index >= 0)
+        .sort((a, b) => a - b)
+    const blank = new Array(spectrum.freq.length)
+    const x = []
+    const z = []
+    for (const index of columns) {
+        x.push(index * spectrum.bin_width)
+        z.push(spectrum.bins.get(index)?.mean ?? blank)
+    }
+
+    Campbell.data[0].x = x
+    Campbell.data[0].y = frequency_scale.fun(spectrum.freq)
+    Campbell.data[0].z = z
+    Campbell.data[0].zmin = color_min
+    Campbell.data[0].zmax = color_max
+    Campbell.data[0].hovertemplate = "<extra></extra>%{x:.0f} RPM<br>" + frequency_scale.hover("y") + "<br>" + amplitude_scale.hover("z")
+    Campbell.data[0].colorbar.title.text = amplitude_scale.label
+
+    // Setup tracking lines
+    const HNotch_params = get_HNotch_param_names()
+    const max_freq = spectrum.freq[spectrum.freq.length - 1]
+    const tracking_hovertemplate = "<extra></extra>%{meta}<br>%{x:.0f} RPM<br>" + frequency_scale.hover("y")
+    let harmonics_changed = false
+    for (let i = 0; i < filters.notch.length; i++) {
+        const notch = filters.notch[i]
+        const plot_offset = i * max_num_harmonics + 1
+
+        // Hide all
+        for (let j = 0; j < max_num_harmonics; j++) {
+            Campbell.data[plot_offset + j].visible = false
+        }
+
+        // Filter not setup
+        if (!notch.enabled()) {
+            continue
+        }
+
+        // Frequency at each window, there can be several if tracking each motor or peak
+        const fundamental = notch.get_target_freq()
+        const freqs = Array.isArray(fundamental.freq[0]) ? fundamental.freq : [fundamental.freq]
+        const targets = freqs.map((freq, n) => {
+            const time = Array.isArray(fundamental.time[0]) ? fundamental.time[n] : fundamental.time
+            return linear_interp(freq, time, spectrum.time)
+        })
+
+        // Use the parameter so that a changed harmonic can be lined up with the noise before recalculating
+        const harmonics = parameter_get_value(HNotch_params[i].harmonics)
+        harmonics_changed ||= harmonics != notch.harmonics()
+
+        const show_notch = document.getElementById("CampbellNotch" + (i+1) + "Show").checked
+        let num_harmonics = 0
+        for (let j = 0; j < max_num_harmonics; j++) {
+            if ((harmonics & (1<<j)) == 0) {
+                continue
+            }
+            num_harmonics++
+            const harmonic = j + 1
+            const min_freq = notch.get_min_freq(harmonic)
+
+            const line = Campbell.data[plot_offset + j]
+            line.x = []
+            line.y = []
+            for (const target of targets) {
+                for (const index of indexes) {
+                    // Mean over the same windows as the spectrum
+                    const valid = spectrum.bins.get(index).windows.filter((n) => Number.isFinite(target[n]))
+                    const freq = array_mean(valid.map((n) => Math.max(target[n] * harmonic, min_freq)))
+                    line.x.push(index * spectrum.bin_width)
+                    line.y.push((freq <= max_freq) ? freq : NaN)
+                }
+                // Add NAN to remove line from end back to the start
+                line.x.push(NaN)
+                line.y.push(NaN)
+            }
+            line.y = frequency_scale.fun(line.y)
+            line.visible = show_notch
+            line.hovertemplate = tracking_hovertemplate
+            line.name = "Notch " + (i+1) + ": " + notch.name()
+
+            // The harmonics look the same, one legend entry for each notch
+            line.showlegend = num_harmonics == 1
+        }
+    }
+
+    harmonics_info.textContent = harmonics_changed ? "Recalculate filters to update the estimate." : ""
+
+    Campbell.layout.xaxis.title.text = speed.name + " (RPM)"
+    Campbell.layout.xaxis.autorange = true
+    Campbell.layout.yaxis.type = frequency_scale.type
+    Campbell.layout.yaxis.title.text = frequency_scale.label
+
+    plot.hidden = false
+    Plotly.redraw("Campbell")
+
+    note.textContent = (spectrum.missing == 0) ? "" : spectrum.missing + " of " + spectrum.total + " FFT windows are not included because " + speed.name + " speed is missing."
+}
+
+// Add a checkbox for each harmonic of each notch to the Campbell plot
+function setup_harmonic_inputs() {
+    const parent = document.getElementById("CampbellHarmonics")
+    for (let i = 0; i < num_notches; i++) {
+        const row = document.createElement("div")
+        row.id = "CampbellHarmonics" + (i+1)
+        row.hidden = true
+        row.append("Notch " + (i+1) + ": ")
+        for (let j = 0; j < max_num_harmonics; j++) {
+            const check = document.createElement("input")
+            check.type = "checkbox"
+            // Less than default to fit on one line
+            check.style.margin = "3px 2px 3px 0px"
+            check.onchange = () => { set_notch_harmonic(i, j, check.checked) }
+            const label = document.createElement("label")
+            label.append(check, (j+1) + " ")
+            row.append(label)
+        }
+        // Parameter name and value
+        const value = document.createElement("span")
+        value.id = "CampbellHarmonics" + (i+1) + "Value"
+        value.style.marginLeft = "10px"
+        row.append(value)
+        parent.append(row)
+    }
+}
+
+// Change the bit of the harmonics parameter, the same as if it was clicked in the filter configuration
+function set_notch_harmonic(notch, bit, enable) {
+    const check = document.getElementById("bit_" + bit + "_" + get_HNotch_param_names()[notch].harmonics)
+    check.checked = enable
+    check.dispatchEvent(new Event("change"))
+    redraw_Campbell()
+}
+
+// Show the value of the harmonics parameters on the Campbell plot
+function update_harmonic_inputs(num_harmonics) {
+    const HNotch_params = get_HNotch_param_names()
+    for (let i = 0; i < num_notches; i++) {
+        const row = document.getElementById("CampbellHarmonics" + (i+1))
+        row.hidden = !(parameter_get_value(HNotch_params[i].enable) > 0)
+        const harmonics = parameter_get_value(HNotch_params[i].harmonics)
+        row.querySelectorAll("input").forEach((check, j) => {
+            check.checked = (harmonics & (1<<j)) != 0
+            check.parentElement.hidden = j >= num_harmonics
+        })
+
+        // Value to set on the vehicle, this can be negative for the 8 bit parameter of older firmware
+        const name = HNotch_params[i].harmonics
+        document.getElementById("CampbellHarmonics" + (i+1) + "Value").textContent = name + " = " + document.getElementById(name).value
+    }
 }
 
 // update lines show on spectrogram
@@ -1990,6 +2403,7 @@ function load_filters() {
 
         document.getElementById("Notch" + (i+1) + "Show").disabled = !filters.notch[i].enabled()
         document.getElementById("SpecNotch" + (i+1) + "Show").disabled = !filters.notch[i].enabled()
+        document.getElementById("CampbellNotch" + (i+1) + "Show").disabled = !filters.notch[i].enabled()
     }
 }
 
@@ -2020,6 +2434,8 @@ function update_hidden_params() {
         // Set harmonic bitmask size based on firmware capability
         set_bitmask_size(HNotch_params[i].harmonics, (have_INS_RAW_LOG_OPT || filter_version >= 3) ? 32 : 8)
     }
+
+    update_harmonic_inputs((have_INS_RAW_LOG_OPT || filter_version >= 3) ? max_num_harmonics : 8)
 }
 
 // Update filter params extra info
@@ -2615,6 +3031,8 @@ async function load(log_file) {
                         new FFTTarget(log),
                         new RPMTarget(log, 2, 5)]
 
+    load_rotor_speeds()
+
     // Load logged notch fequencies for comparison
     logged_tracking = []
     for (let i = 0; i < num_notches; i++) {
@@ -2832,6 +3250,13 @@ async function load(log_file) {
 
     document.getElementById("SpecGyro" + (Gyro_batch.have_pre ? "Pre" : "Post")).checked = true
     document.getElementById("SpecGyroEstPost").disabled = !Gyro_batch.have_pre
+    document.getElementById("Campbell" + (Gyro_batch.have_pre ? "Pre" : "Post")).checked = true
+    document.getElementById("CampbellPre").disabled = !Gyro_batch.have_pre
+    document.getElementById("CampbellPost").disabled = !Gyro_batch.have_post
+    document.getElementById("CampbellEstPost").disabled = !Gyro_batch.have_pre
+    document.getElementById("CampbellFilters").disabled = false
+    document.getElementById("CampbellWindow").disabled = false
+    document.getElementById("CampbellCalculate").disabled = false
     document.getElementById("SpecGyroAxisX").checked = true
     document.getElementById("SpecGyroAxisX").disabled = false
     document.getElementById("SpecGyroAxisY").disabled = false
