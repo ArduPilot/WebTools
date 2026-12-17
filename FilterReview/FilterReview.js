@@ -1535,9 +1535,8 @@ function find_instance(gyro_instance, post_filter) {
     }
 }
 
-function redraw_Spectrogram() {
-
-    // Work out which index to plot
+// Get the data selected for the spectrogram
+function get_spectrogram_selection() {
     var gyro_instance
     if (document.getElementById("SpecGyroInst0").checked) {
         gyro_instance = 0
@@ -1550,10 +1549,6 @@ function redraw_Spectrogram() {
     const estimated = document.getElementById("SpecGyroEstPost").checked
 
     const batch_instance = find_instance(gyro_instance, post_filter)
-    if (batch_instance == null) {
-        console.log("Could not find matching dataset")
-        return
-    }
 
     var axis
     if (document.getElementById("SpecGyroAxisX").checked) {
@@ -1562,6 +1557,18 @@ function redraw_Spectrogram() {
         axis = "y"
     } else {
         axis = "z"
+    }
+
+    return { batch_instance, axis, estimated }
+}
+
+function redraw_Spectrogram() {
+
+    // Work out which index to plot
+    const { batch_instance, axis, estimated } = get_spectrogram_selection()
+    if (batch_instance == null) {
+        console.log("Could not find matching dataset")
+        return
     }
 
     // Setup axes
