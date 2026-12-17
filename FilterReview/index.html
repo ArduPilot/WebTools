@@ -52,6 +52,10 @@
     .tippy-box {
         font-size: 20px;
     }
+    /* No space for the note if there isn't one */
+    #CampbellNote:empty {
+        display: none;
+    }
 </style>
 
 <p style="width:1150px; text-align:justify; padding-left:30px; margin-block-start: 0; margin-block-end: 0.5em;">
@@ -635,13 +639,13 @@ For step by step instructions see: <a href="https://ardupilot.org/copter/docs/co
         <td>
             <fieldset style="width:125px;height:40px">
                 <legend>Gyro instance</legend>
-                <input type="radio" id="SpecGyroInst0" name="SpecGyroInst" onchange="redraw_Spectrogram()">
+                <input type="radio" id="SpecGyroInst0" name="SpecGyroInst" onchange="redraw_spectrogram_selection()">
                 <label for="SpecGyroInst0">1</label>
 
-                <input type="radio" id="SpecGyroInst1" name="SpecGyroInst" onchange="redraw_Spectrogram()">
+                <input type="radio" id="SpecGyroInst1" name="SpecGyroInst" onchange="redraw_spectrogram_selection()">
                 <label for="SpecGyroInst1">2</label>
 
-                <input type="radio" id="SpecGyroInst2" name="SpecGyroInst" onchange="redraw_Spectrogram()">
+                <input type="radio" id="SpecGyroInst2" name="SpecGyroInst" onchange="redraw_spectrogram_selection()">
                 <label for="SpecGyroInst2">3</label>
             </fieldset>
         </td>
@@ -670,13 +674,13 @@ For step by step instructions see: <a href="https://ardupilot.org/copter/docs/co
         <td>
             <fieldset style="width:125px;height:40px">
                 <legend>Axis</legend>
-                <input type="radio" id="SpecGyroAxisX" name="SpecGyroAxis" onchange="redraw_Spectrogram()">
+                <input type="radio" id="SpecGyroAxisX" name="SpecGyroAxis" onchange="redraw_spectrogram_selection()">
                 <label for="SpecGyroAxisX">X</label>
 
-                <input type="radio" id="SpecGyroAxisY" name="SpecGyroAxis" onchange="redraw_Spectrogram()">
+                <input type="radio" id="SpecGyroAxisY" name="SpecGyroAxis" onchange="redraw_spectrogram_selection()">
                 <label for="SpecGyroAxisY">Y</label>
 
-                <input type="radio" id="SpecGyroAxisZ" name="SpecGyroAxis" onchange="redraw_Spectrogram()">
+                <input type="radio" id="SpecGyroAxisZ" name="SpecGyroAxis" onchange="redraw_spectrogram_selection()">
                 <label for="SpecGyroAxisZ">Z</label>
             </fieldset>
         </td>
@@ -702,6 +706,107 @@ For step by step instructions see: <a href="https://ardupilot.org/copter/docs/co
 
                 <input type="checkbox" id="SpecNotchShowLogged" name="SpecNotchShowLogged" onchange="update_logged_notch_hidden_spec(this)">
                 <label for="SpecNotchShowLogged">Logged</label>
+            </fieldset>
+        </td>
+    </tr>
+</table>
+
+<table><tr><td style="width:1200px">
+    <h2 style="text-align:center">Campbell Plot
+        <img id="TT" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+        data-tippy-allowHTML="true"
+        data-tippy-content='Average IMU spectrum at each rotor speed in the analysis time, for the gyro and axis selected for the IMU Spectrogram. The lines are the average center frequency of each enabled notch at that speed.
+                            <ul>
+                            <li>Noise from the rotors moves with speed. A notch that tracks the rotors should lie along it.</li>
+                            <li>Noise that stays at the same frequency at all speeds is a resonance, usually of the frame. A notch that tracks rotor speed will not follow it, but a static notch can.</li>
+                            <li>Select the estimated post-filter to see the effect of the notches.</li>
+                            <li>Blank where no FFT window falls at that speed, because the rotor was never there or passed through it too quickly. Batch logging only samples part of the flight, so it leaves more gaps. Fly slowly through a range of throttle to fill them in, or use a smaller window size.</li>
+                            </ul>'
+        data-tippy-maxWidth='750px'/>
+    </h2>
+</td></tr></table>
+
+<p id="CampbellNote" style="width:1200px; text-align:center; margin:0"></p>
+
+<div id="Campbell" style="width:1200px;height:675px"></div>
+
+<table>
+    <tr>
+        <td style="width: 30px;"></td>
+        <td>
+            <fieldset style="width:345px;height:40px">
+                <legend>Filtering
+                    <img id="TT" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+                    data-tippy-content='Switch between the spectrum before filtering, after filtering if it was logged, and estimated with the filters in Filter Configuration. The colors are always scaled to the pre-filter spectrum, so the same color is the same amplitude. This does not change the IMU Spectrogram.'
+                    data-tippy-maxWidth='750px'/>
+                </legend>
+                <input type="radio" id="CampbellPre" name="CampbellPrePost" onchange="redraw_Campbell()">
+                <label for="CampbellPre">Pre</label>
+
+                <input type="radio" id="CampbellPost" name="CampbellPrePost" onchange="redraw_Campbell()">
+                <label for="CampbellPost">Post</label>
+
+                <input type="radio" id="CampbellEstPost" name="CampbellPrePost" onchange="redraw_Campbell()">
+                <label for="CampbellEstPost">Estimated post-filter</label>
+            </fieldset>
+        </td>
+        <td>
+            <fieldset style="width:150px;height:40px">
+                <legend>Rotor speed
+                    <img id="TT" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+                    data-tippy-content='Motors run at different speeds, so noise from one motor is sharper when plotted against the speed of that motor than against the average. Throttle can be used if there is no ESC or RPM data, but noise from the rotors is less sharp against it.'
+                    data-tippy-maxWidth='750px'/>
+                </legend>
+                <select id="CampbellSpeed" onchange="redraw_Campbell()"></select>
+            </fieldset>
+        </td>
+        <td>
+            <fieldset style="width:530px;height:40px">
+                <legend>Window size
+                    <img id="TT" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+                    data-tippy-content='Number of samples in each FFT window, this sets Windows size or Windows per batch in FFT Settings and changes all of the plots. A smaller window gives wider speed steps with more data in each, but less frequency resolution. Each speed step is as wide as the frequency resolution. For batch logging the largest window is a whole batch.'
+                    data-tippy-maxWidth='750px'/>
+                </legend>
+                <input type="range" id="CampbellWindow" min="7" max="13" step="1" value="10" oninput="update_window_info()" style="width:110px; vertical-align:middle">
+                <label id="CampbellWindowInfo" for="CampbellWindow" style="display:inline-block; width:285px"></label>
+                <input type="button" id="CampbellCalculate" value="Recalculate" onclick="loading_call(recalculate_window)">
+            </fieldset>
+        </td>
+    </tr>
+</table>
+<table>
+    <tr>
+        <td style="width: 30px;"></td>
+        <td>
+            <fieldset style="width:195px;min-height:40px">
+                <legend>Notch tracking
+                    <img id="TT" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+                    data-tippy-content='Show/hide the average center frequency of enabled notch filters at each rotor speed. A notch that tracks each motor has a line for each motor, the one for the selected ESC is straight. Change the notches in Filter Configuration.'
+                    data-tippy-maxWidth='750px'/>
+                </legend>
+                <input type="checkbox" id="CampbellNotch1Show" name="CampbellNotch1Show" onchange="redraw_Campbell()">
+                <label for="CampbellNotch1Show">Notch 1</label>
+
+                <input type="checkbox" id="CampbellNotch2Show" name="CampbellNotch2Show" onchange="redraw_Campbell()">
+                <label for="CampbellNotch2Show">Notch 2</label>
+
+                <input type="checkbox" id="CampbellNotch3Show" name="CampbellNotch3Show" onchange="redraw_Campbell()">
+                <label for="CampbellNotch3Show">Notch 3</label>
+
+                <input type="checkbox" id="CampbellNotch4Show" name="CampbellNotch4Show" onchange="redraw_Campbell()">
+                <label for="CampbellNotch4Show">Notch 4</label>
+            </fieldset>
+        </td>
+        <td>
+            <fieldset style="width:885px;min-height:40px">
+                <legend>Notch harmonics
+                    <img id="TT" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+                    data-tippy-content='Add or remove harmonics of each enabled notch. The parameter value at the end of each row is the one to set on the vehicle, and is the same as in Filter Configuration. The lines move straight away so a new harmonic can be lined up with the noise, recalculate filters to see the effect on the estimated post-filter.'
+                    data-tippy-maxWidth='750px'/>
+                </legend>
+                <div id="CampbellHarmonics"></div>
+                <input type="button" id="CampbellFilters" value="Recalculate filters" onclick="loading_call(recalculate_filters)">
+                <label id="CampbellHarmonicsInfo"></label>
             </fieldset>
         </td>
     </tr>
@@ -783,6 +888,7 @@ For step by step instructions see: <a href="https://ardupilot.org/copter/docs/co
 
 
     setup_plots()
+    setup_harmonic_inputs()
     reset()
 
     let params = ["SCHED_LOOP_RATE", "INS_GYRO_FILTER"]

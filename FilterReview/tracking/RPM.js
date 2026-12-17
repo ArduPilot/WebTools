@@ -16,8 +16,12 @@ class RPMTarget extends NotchTarget {
                 this.data.time = TimeUS_to_seconds(log.get_instance(msg_name, inst, "TimeUS"))
                 this.data.value = log.get_instance(msg_name, inst, "RPM")
 
-                // Set RPM to -1 when unhealthy, this maintains behavior with the old logging
+                // Healthy readings for the rotor speed, these can be negative if the rotor is reversed
                 const health = log.get_instance(msg_name, inst, "H")
+                const rpm = Array.from(this.data.value, (value, i) => (health[i] != 0) ? value : NaN)
+                this.rotor_speeds = this.build_rotor_speed(this.name, "RPM", this.data.time, rpm, true)
+
+                // Set RPM to -1 when unhealthy, this maintains behavior with the old logging
                 const len = health.length
                 for (let i = 0; i < len; i++) {
                     if (health[i] == 0) {
@@ -31,6 +35,9 @@ class RPMTarget extends NotchTarget {
             this.data.time = TimeUS_to_seconds(log.get(msg_name, "TimeUS"))
             this.data.value = log.get(msg_name, "rpm" + instance)
 
+            // Negative is unhealthy, zero is stopped
+            const rpm = Array.from(this.data.value, (value) => (value >= 0) ? value : NaN)
+            this.rotor_speeds = this.build_rotor_speed(this.name, "RPM", this.data.time, rpm, true)
         }
     }
 

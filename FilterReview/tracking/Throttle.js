@@ -14,6 +14,11 @@ class ThrottleTarget extends NotchTarget {
             super(null, null, null, "Throttle", null)
         }
 
+        // Throttle in percent, as a stand-in for rotor speed
+        if (this.have_data()) {
+            this.rotor_speeds = this.build_rotor_speed("Throttle", "%", this.data.time, array_scale(this.data.value, 100), false)
+        }
+
         // Need RC outputs for per motor throttle notch
         if (!("RCOU" in log.messageTypes)) {
             return

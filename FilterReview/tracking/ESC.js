@@ -30,6 +30,28 @@ class ESCTarget extends NotchTarget {
         }
         all.sort((a, b) => { return a.time - b.time })
         this.data.all = all
+
+        // Rotor speeds of each ESC
+        const escs = []
+        for (let i = 0; i < this.data.length; i++) {
+            if (this.data[i] != null) {
+                // Number from 1 to match the ESC mask parameters
+                escs.push(...this.build_rotor_speed("ESC " + (i + 1), "RPM", this.data[i].time, array_scale(this.data[i].freq, 60), true))
+            }
+        }
+
+        // Average of the ESCs with a valid speed, the same as AP_ESC_Telem::get_average_motor_rpm(). Each is
+        // interpolated to the times that any are logged, so a new reading is not averaged with an old one.
+        if (escs.length > 1) {
+            const times = Array.from(new Set(this.data.flatMap((esc) => (esc == null) ? [] : esc.time))).sort((a, b) => a - b)
+            const each = escs.map((esc) => linear_interp(esc.value, esc.time, times))
+            const average = times.map((_, i) => {
+                const valid = each.map((rpm) => rpm[i]).filter(Number.isFinite)
+                return (valid.length > 0) ? array_mean(valid) : NaN
+            })
+            this.rotor_speeds.push(...this.build_rotor_speed("ESC average", "RPM", times, average, false))
+        }
+        this.rotor_speeds.push(...escs)
     }
 
     compute_avg(esc_mask) {
