@@ -1616,6 +1616,9 @@ function redraw_Spectrogram() {
     const FFT_resolution = Gyro_batch[batch_instance].FFT.average_sample_rate/Gyro_batch[batch_instance].FFT.window_size
     const window_correction = amplitude_scale.window_correction(Gyro_batch[batch_instance].FFT.correction, FFT_resolution)
 
+    // Scale quantization by the window correction factor so correction can be applied later
+    const quantization_correction = Gyro_batch.quantization_noise * amplitude_scale.quantization_correction(window_correction)
+
     // Setup z data
     const len = Spectrogram.data[0].x.length
     const num_bins = Spectrogram.data[0].y.length
@@ -1628,12 +1631,15 @@ function redraw_Spectrogram() {
             continue
         }
 
-        var amplitude = array_scale(Gyro_batch[batch_instance].FFT[axis][index], window_correction)
+        var amplitude = Gyro_batch[batch_instance].FFT[axis][index]
         if (estimated) {
             const attenuation = complex_abs(Gyro_batch[batch_instance].FFT.H[index])
-            amplitude = array_offset(array_mul(array_offset(amplitude, -Gyro_batch.quantization_noise), attenuation), Gyro_batch.quantization_noise)
+            amplitude = array_offset(array_mul(array_offset(amplitude, -quantization_correction), attenuation), quantization_correction)
         }
-        Spectrogram.data[0].z[j] = amplitude_scale.scale(amplitude_scale.fun(alias.apply_amp(amplitude)))
+
+        // The window correction is for the scaled amplitude, power for PSD
+        const corrected = array_scale(amplitude_scale.fun(amplitude), window_correction)
+        Spectrogram.data[0].z[j] = amplitude_scale.scale(alias.apply_amp(corrected))
         index++
     }
 
