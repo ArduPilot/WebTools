@@ -4,6 +4,7 @@ class NotchTarget {
         this.name = name
         this.mode_value = mode_value
         this.data = []
+        this.rotor_speeds = []
 
         // Don't always need log data (static notch)
         if (log == null) {
@@ -80,6 +81,67 @@ class NotchTarget {
         if (this.have_data()) {
             return this.get_mean_value(this.data.time, this.data.value)
         }
+    }
+
+    // Measured rotor speeds in RPM, worked out in the constructor of the sources that have them
+    get_rotor_speeds() {
+        return this.rotor_speeds
+    }
+
+    // Prepare a logged rotor speed for use with linear_interp, which then gives NaN where the speed is not known.
+    // Returns an empty array if there is no useful data.
+    build_rotor_speed(name, logged_time, logged_rpm) {
+        // Older speeds are stale, ESC_RPM_DATA_TIMEOUT_US in the firmware
+        // https://github.com/ArduPilot/ardupilot/blob/master/libraries/AP_ESC_Telem/AP_ESC_Telem.h
+        const max_gap = 1.0
+
+        // Missing speeds are logged as NaN, sign is only direction
+        const valid = []
+        for (let i = 0; i < logged_rpm.length; i++) {
+            if (Number.isFinite(logged_rpm[i])) {
+                valid.push({ time: logged_time[i], rpm: Math.abs(logged_rpm[i]) })
+            }
+        }
+
+        // Remove single sample telemetry glitches, one log has 0, 630933, 3233 RPM.
+        // In flight a sample is never more than about twice the higher of the samples either side of it.
+        const glitch_ratio = 4
+        const samples = valid.filter((sample, i) => {
+            const last = valid[i - 1]
+            const next = valid[i + 1]
+            if ((last == null) || (next == null) || ((sample.time - last.time) > max_gap) || ((next.time - sample.time) > max_gap)) {
+                // Can't tell at the ends or next to a gap
+                return true
+            }
+            return sample.rpm <= glitch_ratio * Math.max(last.rpm, next.rpm)
+        })
+
+        // A source that never turns is not set up, for example ESC telemetry RPM with no ESCs selected
+        if (!samples.some((sample) => sample.rpm > 0)) {
+            return []
+        }
+
+        // NaN before and after each continuous section. The last sample of a section is repeated just after it,
+        // so that interpolating at exactly that time does not use the NaN.
+        const time_step = 1e-6
+        const len = samples.length
+        const time = []
+        const rpm = []
+        for (let i = 0; i < len; i++) {
+            const sample = samples[i]
+            if ((i == 0) || ((sample.time - samples[i - 1].time) > max_gap)) {
+                time.push(sample.time - time_step)
+                rpm.push(NaN)
+            }
+            time.push(sample.time)
+            rpm.push(sample.rpm)
+            if ((i == len - 1) || ((samples[i + 1].time - sample.time) > max_gap)) {
+                time.push(sample.time + time_step, sample.time + time_step * 2)
+                rpm.push(sample.rpm, NaN)
+            }
+        }
+
+        return [{ name, time, rpm }]
     }
 
 }

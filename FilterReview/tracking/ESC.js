@@ -30,6 +30,18 @@ class ESCTarget extends NotchTarget {
         }
         all.sort((a, b) => { return a.time - b.time })
         this.data.all = all
+
+        // Rotor speeds, the average of all ESCs then each one
+        if (this.get_num_motors() > 1) {
+            const avg = this.compute_avg(0)
+            this.rotor_speeds.push(...this.build_rotor_speed("ESC average", avg.avg_time, array_scale(avg.avg_freq, 60)))
+        }
+        for (let i = 0; i < this.data.length; i++) {
+            if (this.data[i] != null) {
+                // Number from 1 to match the ESC mask parameters
+                this.rotor_speeds.push(...this.build_rotor_speed("ESC " + (i + 1), this.data[i].time, array_scale(this.data[i].freq, 60)))
+            }
+        }
     }
 
     compute_avg(esc_mask) {
