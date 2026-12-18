@@ -24,14 +24,8 @@
     }
   },
   "AnalyticTune/AnalyticTune.js": {
-    "no-self-assign": {
-      "count": 1
-    },
     "no-undef": {
       "count": 1
-    },
-    "no-unused-vars": {
-      "count": 2
     },
     "no-useless-assignment": {
       "count": 1
@@ -39,7 +33,7 @@
   },
   "AnalyticTune/DiscreteFilter.js": {
     "no-undef": {
-      "count": 3
+      "count": 1
     }
   },
   "DFULoader/dfu-util.js": {

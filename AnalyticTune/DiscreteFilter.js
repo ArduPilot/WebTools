@@ -386,10 +386,8 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
     var chained = 1;
     var composite_notches = 1;
     if (opts & 1) {
-        dbl = true;
         composite_notches = 2;
     } else if (opts & 16) {
-        triple = true;
         composite_notches = 3;
     }
 
