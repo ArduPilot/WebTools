@@ -34,7 +34,7 @@
       "count": 2
     },
     "no-useless-assignment": {
-      "count": 6
+      "count": 1
     }
   },
   "AnalyticTune/DiscreteFilter.js": {

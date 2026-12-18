@@ -2069,7 +2069,7 @@ function redraw_freq_resp() {
     // Work out if we should show this line
     fft_plot.data[0].visible = show_set_calc
 
-    var calc_plotted_phase = []
+    var calc_plotted_phase
     if (unwrap_ph) {
         calc_plotted_phase = unwrap(array_scale(complex_phase(calc_data), 180 / Math.PI))
     } else {
@@ -2102,7 +2102,7 @@ function redraw_freq_resp() {
     // Work out if we should show this line
     fft_plot.data[1].visible = show_set_pred
 
-    var pred_plotted_phase = []
+    var pred_plotted_phase
     if (unwrap_ph) {
         pred_plotted_phase = unwrap(array_scale(complex_phase(pred_data), 180 / Math.PI))
     } else {
@@ -2142,7 +2142,7 @@ function get_plotted_frequency_response() {
     var pred_fr
     var pred_fr_coh
     var show_calc = true
-    var show_pred = true
+    var show_pred
 
 
     if (document.getElementById("type_Pilot_Ctrlr" + get_page_suffix()).checked) {
@@ -2446,7 +2446,7 @@ function get_page_axis() {
 }
 
 function get_rate_param_prefix() {
-    var prefix = ""
+    var prefix
     if (vehicle_type == "ArduPlane_FW") {
         prefix = get_axis_prefix()  + "_RATE_";
     } else if (page_axis == "Lateral" || page_axis == "Longitudinal") {
@@ -2474,7 +2474,7 @@ function get_rate_param_prefix() {
 }
 
 function get_angle_param_prefix() {
-    var prefix = ""
+    var prefix
     if (vehicle_type == "ArduPlane_FW") {
         prefix = get_axis_prefix()  + "2SRV_";
     } else if (page_axis == "Lateral" || page_axis == "Longitudinal") {
