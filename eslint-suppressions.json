@@ -25,21 +25,32 @@
   },
   "AnalyticTune/AnalyticTune.js": {
     "no-redeclare": {
-      "count": 11
+      "count": 15
+    },
+    "no-self-assign": {
+      "count": 1
     },
     "no-undef": {
-      "count": 76
+      "count": 115
     },
     "no-unused-vars": {
-      "count": 2
+      "count": 3
     },
     "no-useless-assignment": {
-      "count": 6
+      "count": 11
+    }
+  },
+  "AnalyticTune/DiscreteFilter.js": {
+    "no-redeclare": {
+      "count": 2
+    },
+    "no-undef": {
+      "count": 3
     }
   },
   "AnalyticTune/index.html": {
     "no-undef": {
-      "count": 12
+      "count": 17
     }
   },
   "DFULoader/dfu-util.js": {
