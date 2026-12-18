@@ -187,7 +187,7 @@ function setup_freq_response_plots() {
         margin: { b: 50, l: 50, r: 50, t: 20 },
     }
 
-    plot = document.getElementById("FFTPlotMag")
+    var plot = document.getElementById("FFTPlotMag")
     Plotly.purge(plot)
     Plotly.newPlot(plot, fft_plot.data, fft_plot.layout, {displaylogo: false});
 
@@ -243,6 +243,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     const nef_num = get_form(param_prefix + "NEF")
     var nef_freq = 0.0
     if (nef_num > 0) { nef_freq = get_form("FILT" + nef_num + "_NOTCH_FREQ") }
+    var PID_H_TOT
     if (nef_num > 0 && nef_freq > 0.0) {
         var E_notch_filter = []
         E_notch_filter.push(new NotchFilterusingQ(PID_rate, nef_freq, get_form("FILT" + nef_num + "_NOTCH_Q"), get_form("FILT" + nef_num + "_NOTCH_ATT")))
@@ -272,6 +273,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     const ntf_num = get_form(param_prefix + "NTF")
     var ntf_freq = 0.0
     if (ntf_num > 0) { ntf_freq = get_form("FILT" + ntf_num + "_NOTCH_FREQ") }
+    var TGT_FILT_H
     if (ntf_num > 0 && ntf_freq > 0.0) {
         var T_notch_filter = []
         T_notch_filter.push(new NotchFilterusingQ(PID_rate, ntf_freq, get_form("FILT" + ntf_num + "_NOTCH_Q"), get_form("FILT" + ntf_num + "_NOTCH_ATT")))
@@ -396,7 +398,7 @@ function calculate_posctrl_predicted_TF(H_acft, sample_rate, window_size) {
 
     const PID_H = evaluate_transfer_functions([PID_filter], freq_max, freq_step, use_dB, unwrap_phase)
 
-    PID_H_TOT = PID_H.H_total
+    const PID_H_TOT = PID_H.H_total
 
     // calculate transfer function for FF and DFF
     var FF_filter = []
@@ -474,7 +476,6 @@ function calculate_posctrl_predicted_TF(H_acft, sample_rate, window_size) {
         var Ret_DRB_num = complex_mul(complex_mul(FF_plus_PID_H, Ang_P_H.H_total),H_acft)
         for (let k=0;k<H_acft[0].length;k++) {
             Ret_DRB_num[0][k] = Ret_DRB_num[0][k] + 1
-            Ret_DRB_num[1][k] = Ret_DRB_num[1][k]
         }
         Ret_DRB = complex_div(Ret_DRB_num, Ret_att_ff_den)
     }
@@ -521,6 +522,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const nef_num = get_form(param_prefix + "NEF")
     var nef_freq = 0.0
     if (nef_num > 0) { nef_freq = get_form("FILT" + nef_num + "_NOTCH_FREQ") }
+    var PID_H_TOT
     if (nef_num > 0 && nef_freq > 0.0) {
         var E_notch_filter = []
         E_notch_filter.push(new NotchFilterusingQ(PID_rate, nef_freq, get_form("FILT" + nef_num + "_NOTCH_Q"), get_form("FILT" + nef_num + "_NOTCH_ATT")))
@@ -552,6 +554,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const ntf_num = get_form(param_prefix + "NTF")
     var ntf_freq = 0.0
     if (ntf_num > 0) { ntf_freq = get_form("FILT" + ntf_num + "_NOTCH_FREQ") }
+    var TGT_FILT_H
     if (ntf_num > 0 && ntf_freq > 0.0) {
         var T_notch_filter = []
         T_notch_filter.push(new NotchFilterusingQ(PID_rate, ntf_freq, get_form("FILT" + ntf_num + "_NOTCH_Q"), get_form("FILT" + ntf_num + "_NOTCH_ATT")))
@@ -720,7 +723,6 @@ function load_log(log_file) {
     if ("SIDS" in log.messageTypes) {
         sid_sets.axis = []
         sid_sets.tlen = []
-        const SIDS_time = TimeUS_to_seconds(log.get("SIDS", "TimeUS"))
         sid_sets.axis = log.get("SIDS", "Ax")
         sid_sets.tlen = log.get("SIDS", "TR")
     }
@@ -734,7 +736,7 @@ function load_log(log_file) {
 
         sid_sets.tstart = []
         sid_sets.tend = []
-        j = 0
+        let j = 0
         sid_sets.tstart[j] = SIDD_time[0]
         for (let k=1;k<SIDD_time.length;k++) {
             if (SIDD_time[k]-SIDD_time[k-1] > 0.5) {
@@ -784,7 +786,7 @@ function load_log(log_file) {
     if ("MSG" in log.messageTypes) {
         const msg_text = log.get("MSG", "Message")
         for (let k=0;k<msg_text.length;k++) {
-            parts = msg_text[k].split(" ")
+            const parts = msg_text[k].split(" ")
             if (parts[0] == "ArduPlane") {
                 if (sid_sets.axis[0] > 19) {
                     vehicle_type = "ArduPlane_FW"
@@ -940,7 +942,7 @@ function setup_FFT_data() {
                                     meta: meta_prefix + plot_types[1],
                                     hovertemplate: "" }
 
-    plot = document.getElementById("FFTPlotMag")
+    var plot = document.getElementById("FFTPlotMag")
     Plotly.purge(plot)
     Plotly.newPlot(plot, fft_plot.data, fft_plot.layout, {displaylogo: false});
 
@@ -1068,7 +1070,7 @@ var calc_freq_resp
 var pred_freq_resp
 function calculate_freq_resp() {
     const start = performance.now()
-    console.log(params)
+    console.log(document.forms["params"])
 
     // Window size from user
     const window_size = parseInt(document.getElementById("FFTWindow_size").value)
@@ -1107,11 +1109,6 @@ function calculate_freq_resp() {
                   average_sample_rate: sample_rate,
                   window_size: window_size,
                   correction: win_correction })
-
-
-    // Windowing amplitude correction depends on spectrum of interest and resolution
-    const FFT_resolution = data_set.FFT.average_sample_rate/data_set.FFT.window_size
-    const window_correction = amplitude_scale.window_correction(data_set.FFT.correction, FFT_resolution)
 
 
     const start_index = 0
@@ -1210,6 +1207,7 @@ function calculate_freq_resp() {
     var H_att_ff_pred
     var H_pilot_pred
     var H_DRB_pred
+    var H_att_nff_pred
     var H_att_bl_pred
     var H_rate_bl_pred
     var H_sys_bl_pred
@@ -1217,11 +1215,12 @@ function calculate_freq_resp() {
     if (page_axis == "Lateral" || page_axis == "Longitudinal") {
         [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_acft_tf, sample_rate, window_size)
     } else if (page_axis == "Vertical-Accel" || page_axis == "Vertical") {
-        [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_vert_predicted_TF(H_acft_tf, sample_rate, window_size)
+        // only the rate and pilot responses are used, the rest come from the position controller below
+        [H_rate_pred, , H_pilot_pred] = calculate_posctrl_vert_predicted_TF(H_acft_tf, sample_rate, window_size)
         if (document.getElementById('UseAttitude' + get_page_suffix()).checked) {
             // for the vertical-accel page axis, the transfer fuction must be converted from accel/desired accel to velocity/desired accel.
             if (page_axis == "Vertical-Accel") {
-                var loop_rate = get_form("SCHED_LOOP_RATE")
+                loop_rate = get_form("SCHED_LOOP_RATE")
                 // determine transfer function for 1/s
                 var integrator_filter = []
                 integrator_filter.push(new PID(loop_rate, 0, 1, 0, 0, 0))
@@ -1230,11 +1229,9 @@ function calculate_freq_resp() {
                 // multiply transfer functions by 1/s to change output from acceleration to velocity
                 H_pilot_tf = complex_mul(H_pilot_tf, integrator_H.H_total)
             }
-            var H_dummy
-            [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_tf, sample_rate, window_size)
+            [, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_tf, sample_rate, window_size)
         } else {
-            var H_dummy
-            [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_pred, sample_rate, window_size)
+            [, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_pred, sample_rate, window_size)
         }
     } else {
         [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_attctrl_predicted_TF(H_acft_tf, sample_rate, window_size)
@@ -1379,11 +1376,11 @@ function load_vtol_time_history_data(t_start, t_end, axis) {
     PilotInputData = array_scale(PilotInputData, 0.01745)
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
-    DRBInputData = PilotInputData
-    DRBRespData = array_sub(AttData, DRBInputData)
+    const DRBInputData = PilotInputData
+    const DRBRespData = array_sub(AttData, DRBInputData)
 
-    SysBLInputData = ActInputData
-    SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
+    const SysBLInputData = ActInputData
+    const SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
 
 
     var data = {
@@ -1564,13 +1561,14 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
     }
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
-    DRBInputData = PilotInputData
+    const DRBInputData = PilotInputData
     
     // use integrated velocity to remove bias from position data
     let intrate = new Array(RateData.length).fill(0);
     for (let k=1;k<RateData.length;k++) {
         intrate[k] = intrate[k-1] + RateData[k] / samplerate;
     }
+    let DRBRespData
     if (sid_axis == 16 || sid_axis == 17) {
         DRBRespData = array_add(DRBInputData, RateData)
     } else {
@@ -1580,8 +1578,8 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
     console.log("DRBinputData: ", DRBInputData)
     console.log("intrate: ", intrate)
 
-    SysBLInputData = ActInputData
-    SysBLOutputData = array_sub(PilotInputData, ActInputData)
+    const SysBLInputData = ActInputData
+    const SysBLOutputData = array_sub(PilotInputData, ActInputData)
 
     var data = {
         PilotInput: PilotInputData,
@@ -1688,11 +1686,11 @@ function load_fw_time_history_data(t_start, t_end, axis) {
     PilotInputData = array_scale(PilotInputData, 0.01745)
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
-    DRBInputData = PilotInputData
-    DRBRespData = array_sub(AttData, DRBInputData)
+    const DRBInputData = PilotInputData
+    const DRBRespData = array_sub(AttData, DRBInputData)
 
-    SysBLInputData = ActInputData
-    SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
+    const SysBLInputData = ActInputData
+    const SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
 
 
     var data = {
@@ -1832,11 +1830,11 @@ function save_parameters() {
                 params += name + "," + param_to_string(value) + "\n";
             }
             if (name.startsWith(get_vehicle_plt_prefix()) && page_axis == "Yaw") {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
             if (name.startsWith(get_rate_param_prefix())) {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
             // for vertical accel, save the position controller params too
@@ -1848,43 +1846,42 @@ function save_parameters() {
                     param_prefix = "PSC_VELZ_"
                 }
                 if (name.startsWith(param_prefix)) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
             }
             // for vertical, save the acceleration controller params too
             if (page_axis == "Vertical") {
-                var param_prefix
                 if (vehicle_type == "ArduPlane_VTOL") {
                     param_prefix = "Q_P_ACCZ_"
                 } else {
                     param_prefix = "PSC_ACCZ_"
                 }
                 if (name.startsWith(param_prefix)) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
                 NEF_num = document.getElementById(param_prefix + 'NEF').value
                 NTF_num = document.getElementById(param_prefix + 'NTF').value
                 if (NEF_num > 0) {
                     if (name.startsWith("FILT" + NEF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (NTF_num > 0 && NEF_num != NTF_num) {
                     if (name.startsWith("FILT" + NTF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (name.startsWith("INS_")) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
             }
             if (name.startsWith(get_angle_param_prefix())) {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
             if (page_axis != "Longitudinal" && page_axis != "Lateral" && page_axis != "Vertical") {
@@ -1892,23 +1889,23 @@ function save_parameters() {
                 NTF_num = document.getElementById(get_rate_param_prefix() + 'NTF').value
                 if (NEF_num > 0) {
                     if (name.startsWith("FILT" + NEF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (NTF_num > 0 && NEF_num != NTF_num) {
                     if (name.startsWith("FILT" + NTF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (name.startsWith("INS_")) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
             }
             if (name.startsWith("SCHED_")) {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
         }
@@ -1926,10 +1923,10 @@ async function load_parameters(file) {
     if (!form_exists()) { alert("Press Calculate first"); return }
     var text = await file.text();
     var lines = text.split('\n');
-    for (i in lines) {
+    for (const i in lines) {
         var line = lines[i];
 //        line = line.replace("Q_A_RAT_","ATC_RAT_");
-        v = line.split(/[\s,=\t]+/);
+        const v = line.split(/[\s,=\t]+/);
         if (v.length >= 2) {
             var vname = v[0];
             var value = v[1];
@@ -2041,10 +2038,10 @@ function redraw_freq_resp() {
         fft_plot_Coh.data[i].hovertemplate = fftcoh_hovertemplate
     }
 
-    var unwrap_ph = document.getElementById("PID_ScaleUnWrap").checked;
+    // The un-wrapped phase option is not used, phase is always plotted wrapped
+    const unwrap_ph = false
 
 //    console.log(sid_axis)
-    unwrap_ph = false
      // Set scaled x data
     const scaled_bins = frequency_scale.fun(calc_freq_resp.freq)
     var show_set_calc
@@ -2065,7 +2062,7 @@ function redraw_freq_resp() {
     // Work out if we should show this line
     fft_plot.data[0].visible = show_set_calc
 
-    var calc_plotted_phase = []
+    var calc_plotted_phase
     if (unwrap_ph) {
         calc_plotted_phase = unwrap(array_scale(complex_phase(calc_data), 180 / Math.PI))
     } else {
@@ -2098,7 +2095,7 @@ function redraw_freq_resp() {
     // Work out if we should show this line
     fft_plot.data[1].visible = show_set_pred
 
-    var pred_plotted_phase = []
+    var pred_plotted_phase
     if (unwrap_ph) {
         pred_plotted_phase = unwrap(array_scale(complex_phase(pred_data), 180 / Math.PI))
     } else {
@@ -2138,7 +2135,7 @@ function get_plotted_frequency_response() {
     var pred_fr
     var pred_fr_coh
     var show_calc = true
-    var show_pred = true
+    var show_pred
 
 
     if (document.getElementById("type_Pilot_Ctrlr" + get_page_suffix()).checked) {
@@ -2384,7 +2381,7 @@ function add_sid_sets() {
 
 function update_time_range() {
 
-    for (j=0; j<sid_sets.axis.length;j++){
+    for (let j=0; j<sid_sets.axis.length;j++){
         var id_name = "set_selection_" + j
         if (document.getElementById(id_name).checked) {
             document.getElementById("starttime").value = sid_sets.tstart[j]
@@ -2442,7 +2439,7 @@ function get_page_axis() {
 }
 
 function get_rate_param_prefix() {
-    var prefix = ""
+    var prefix
     if (vehicle_type == "ArduPlane_FW") {
         prefix = get_axis_prefix()  + "_RATE_";
     } else if (page_axis == "Lateral" || page_axis == "Longitudinal") {
@@ -2470,7 +2467,7 @@ function get_rate_param_prefix() {
 }
 
 function get_angle_param_prefix() {
-    var prefix = ""
+    var prefix
     if (vehicle_type == "ArduPlane_FW") {
         prefix = get_axis_prefix()  + "2SRV_";
     } else if (page_axis == "Lateral" || page_axis == "Longitudinal") {

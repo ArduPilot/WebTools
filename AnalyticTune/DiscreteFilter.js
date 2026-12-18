@@ -386,10 +386,8 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
     var chained = 1;
     var composite_notches = 1;
     if (opts & 1) {
-        dbl = true;
         composite_notches = 2;
     } else if (opts & 16) {
-        triple = true;
         composite_notches = 3;
     }
 
@@ -417,14 +415,14 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
         freq = Math.max(rpm/60.0,freq) * ref;
     }
     if (mode == 5) {
-        var rpm = get_form("RPM2");
+        rpm = get_form("RPM2");
         freq = Math.max(rpm/60.0,freq) * ref;
     }
     if (mode == 3) {
         if (opts & 2) {
             chained = get_form("NUM_MOTORS");
         }
-        var rpm = get_form("ESC_RPM");
+        rpm = get_form("ESC_RPM");
         freq = Math.max(rpm/60.0,freq) * ref;
     }
     for (var n=0;n<8;n++) {
@@ -553,8 +551,8 @@ function evaluate_transfer_functions(filter_groups, freq_max, freq_step, use_dB,
 
         const sample_rate = filters[0].sample_rate
         for (let j = 1; j < filters.length; j++) {
-            if (filters[0].sample_rate != sample_rate) {
-                error("Sample rate miss match")
+            if (filters[j].sample_rate != sample_rate) {
+                throw new Error("Sample rate miss match")
             }
         }
 

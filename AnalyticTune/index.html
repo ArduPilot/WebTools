@@ -1205,7 +1205,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             let params = ["SCHED_LOOP_RATE"];
             var inputs = document.getElementsByTagName("input");
-            for (param of inputs) {
+            for (const param of inputs) {
                 if (param.id && (param.id.startsWith("INS_") || param.id.startsWith("PSC") || param.id.startsWith("ATC_") || param.id.startsWith("Q_A_") || param.id.startsWith("RLL_") || param.id.startsWith("PTCH_") || param.id.startsWith("YAW_") || param.id.startsWith("RLL2SRV_") || param.id.startsWith("PTCH2SRV_") || param.id.startsWith("YAW2SRV_") || param.id.startsWith("FILT") || param.id.startsWith("PILOT") || param.id.startsWith("Q_PLT") || param.id.startsWith("Q_P"))) {
                     params.push(param.id);
                 }

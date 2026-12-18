@@ -23,36 +23,6 @@
       "count": 1
     }
   },
-  "AnalyticTune/AnalyticTune.js": {
-    "no-redeclare": {
-      "count": 15
-    },
-    "no-self-assign": {
-      "count": 1
-    },
-    "no-undef": {
-      "count": 115
-    },
-    "no-unused-vars": {
-      "count": 3
-    },
-    "no-useless-assignment": {
-      "count": 11
-    }
-  },
-  "AnalyticTune/DiscreteFilter.js": {
-    "no-redeclare": {
-      "count": 2
-    },
-    "no-undef": {
-      "count": 3
-    }
-  },
-  "AnalyticTune/index.html": {
-    "no-undef": {
-      "count": 17
-    }
-  },
   "DFULoader/dfu-util.js": {
     "no-prototype-builtins": {
       "count": 1
