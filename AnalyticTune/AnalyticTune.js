@@ -476,7 +476,6 @@ function calculate_posctrl_predicted_TF(H_acft, sample_rate, window_size) {
         var Ret_DRB_num = complex_mul(complex_mul(FF_plus_PID_H, Ang_P_H.H_total),H_acft)
         for (let k=0;k<H_acft[0].length;k++) {
             Ret_DRB_num[0][k] = Ret_DRB_num[0][k] + 1
-            Ret_DRB_num[1][k] = Ret_DRB_num[1][k]
         }
         Ret_DRB = complex_div(Ret_DRB_num, Ret_att_ff_den)
     }
@@ -724,7 +723,6 @@ function load_log(log_file) {
     if ("SIDS" in log.messageTypes) {
         sid_sets.axis = []
         sid_sets.tlen = []
-        const SIDS_time = TimeUS_to_seconds(log.get("SIDS", "TimeUS"))
         sid_sets.axis = log.get("SIDS", "Ax")
         sid_sets.tlen = log.get("SIDS", "TR")
     }
@@ -1111,11 +1109,6 @@ function calculate_freq_resp() {
                   average_sample_rate: sample_rate,
                   window_size: window_size,
                   correction: win_correction })
-
-
-    // Windowing amplitude correction depends on spectrum of interest and resolution
-    const FFT_resolution = data_set.FFT.average_sample_rate/data_set.FFT.window_size
-    const window_correction = amplitude_scale.window_correction(data_set.FFT.correction, FFT_resolution)
 
 
     const start_index = 0
