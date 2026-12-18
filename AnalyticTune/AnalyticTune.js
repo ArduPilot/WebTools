@@ -243,6 +243,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     const nef_num = get_form(param_prefix + "NEF")
     var nef_freq = 0.0
     if (nef_num > 0) { nef_freq = get_form("FILT" + nef_num + "_NOTCH_FREQ") }
+    var PID_H_TOT
     if (nef_num > 0 && nef_freq > 0.0) {
         var E_notch_filter = []
         E_notch_filter.push(new NotchFilterusingQ(PID_rate, nef_freq, get_form("FILT" + nef_num + "_NOTCH_Q"), get_form("FILT" + nef_num + "_NOTCH_ATT")))
@@ -272,6 +273,7 @@ function calculate_attctrl_predicted_TF(H_acft, sample_rate, window_size) {
     const ntf_num = get_form(param_prefix + "NTF")
     var ntf_freq = 0.0
     if (ntf_num > 0) { ntf_freq = get_form("FILT" + ntf_num + "_NOTCH_FREQ") }
+    var TGT_FILT_H
     if (ntf_num > 0 && ntf_freq > 0.0) {
         var T_notch_filter = []
         T_notch_filter.push(new NotchFilterusingQ(PID_rate, ntf_freq, get_form("FILT" + ntf_num + "_NOTCH_Q"), get_form("FILT" + ntf_num + "_NOTCH_ATT")))
@@ -396,7 +398,7 @@ function calculate_posctrl_predicted_TF(H_acft, sample_rate, window_size) {
 
     const PID_H = evaluate_transfer_functions([PID_filter], freq_max, freq_step, use_dB, unwrap_phase)
 
-    PID_H_TOT = PID_H.H_total
+    const PID_H_TOT = PID_H.H_total
 
     // calculate transfer function for FF and DFF
     var FF_filter = []
@@ -521,6 +523,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const nef_num = get_form(param_prefix + "NEF")
     var nef_freq = 0.0
     if (nef_num > 0) { nef_freq = get_form("FILT" + nef_num + "_NOTCH_FREQ") }
+    var PID_H_TOT
     if (nef_num > 0 && nef_freq > 0.0) {
         var E_notch_filter = []
         E_notch_filter.push(new NotchFilterusingQ(PID_rate, nef_freq, get_form("FILT" + nef_num + "_NOTCH_Q"), get_form("FILT" + nef_num + "_NOTCH_ATT")))
@@ -552,6 +555,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const ntf_num = get_form(param_prefix + "NTF")
     var ntf_freq = 0.0
     if (ntf_num > 0) { ntf_freq = get_form("FILT" + ntf_num + "_NOTCH_FREQ") }
+    var TGT_FILT_H
     if (ntf_num > 0 && ntf_freq > 0.0) {
         var T_notch_filter = []
         T_notch_filter.push(new NotchFilterusingQ(PID_rate, ntf_freq, get_form("FILT" + ntf_num + "_NOTCH_Q"), get_form("FILT" + ntf_num + "_NOTCH_ATT")))
@@ -1571,6 +1575,7 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
     for (let k=1;k<RateData.length;k++) {
         intrate[k] = intrate[k-1] + RateData[k] / samplerate;
     }
+    let DRBRespData
     if (sid_axis == 16 || sid_axis == 17) {
         DRBRespData = array_add(DRBInputData, RateData)
     } else {
