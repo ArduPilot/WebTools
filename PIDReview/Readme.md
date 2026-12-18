@@ -9,6 +9,9 @@ When PID messages are unavailable, the tool can fall back to the less detailed `
 `RATE` logging is enabled by default.
 Without either usable PID or RATE messages, the tool will have no data to analyse.
 
+In Mission Planner, open **CONFIG → Full Parameter List** to edit `LOG_BITMASK`.
+ArduPilot Methodic Configurator enables the PID bit automatically during [PID notch tuning](https://ardupilot.github.io/MethodicConfigurator/TUNING_GUIDE_ArduCopter#842-pid-notch-tuning).
+
 ### Logging for notch analysis
 
 On ArduCopter without the fast rate thread, enabling **PID** alone can record PID messages at just 10 Hz. That gives an FFT limit of 5 Hz, below the documented notch center range.
@@ -65,6 +68,10 @@ Each signal (Target, Actual, Error, P, I, D, FF, DFF, Output) can be shown or hi
 
 The **Logging rate** and **Frequency resolution** fields below the checkboxes reflect the actual sample rate and bin width of the computed FFT.
 
+The target and error filter plots appear independently. Each requires a positive low-pass cutoff or a valid notch in at least one test in the selected time range.
+For logs with multiple tests, each test has its own traces in the colour shown in the **Tests** table. Dashed lines show unfiltered signals and solid lines show filtered signals. PID Review averages FFT windows within each test separately.
+The orange **Notch bandwidth** band spans the configured width around the dotted center line. Its width is the center frequency divided by Q.
+
 ### Rate PID Target Filters *(Copter and QuadPlane VTOL)*
 
 These filters remove noise from the desired PID target input.
@@ -79,7 +86,7 @@ This graph shows the effect of the **target filters** (`FLTT` and `NTF` under `A
 The target comparison uses only FFT windows where both messages cover the same time interval within a selected test.
 Both spectra use the same window duration at their native logging rates and show only frequencies supported by both streams.
 If the streams require different sample counts for that duration, the plot warns that aliasing can make their spectra differ even with filters off. Use logs with matching RATE and PID sampling rates to assess target filter attenuation.
-If only one stream has usable windows in the selection, its spectrum is shown on its own with a notice.
+If only one stream has usable windows in a test, its spectrum is shown on its own with a notice.
 
 ### Rate PID Error Filters *(Copter and QuadPlane VTOL)*
 

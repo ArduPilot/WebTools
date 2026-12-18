@@ -34,18 +34,8 @@
 <body>
 
 <p style="width:1150px; text-align:justify; padding-left:30px; margin-block-start: 0; margin-block-end: 0.5em;">
-This tool takes a .bin log with RATE or PID messages and shows the time and frequency content of the rate controller target, response and output. To record the full set of PID components the <b>PID</b> bit of the <code>LOG_BITMASK</code> parameter must be set before flying. The <code>RATE</code> log message is enabled by default and can also be used by this tool. Here are <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md">more details about this tool and how to use it</a>.
+This tool shows the rate controller target, response and output in the time and frequency domains. Load a .bin log with <code>RATE</code> or PID messages. For the full set of PID components, enable the <b>PID</b> bit in <code>LOG_BITMASK</code> before flying. See the <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md">PID Review guide</a> and the <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md#logging-for-notch-analysis">logging requirements for notch analysis</a>.
 </p>
-
-<table><tr><td style="width:1200px">
-<p style="text-align:center; background-color:#fff3cd; border:1px solid #ffc107; padding:10px; border-radius:4px;">
-    <b>Note:</b> For the full set of PID data, the <b>PID</b> bit of the <code>LOG_BITMASK</code> parameter must be set.
-    In <i>Mission Planner</i> this is found under <i>CONFIG &gt; Full Parameter List</i>.
-    In <i>ArduPilot methodic configurator</i> this is done automatically when <a href="https://ardupilot.github.io/MethodicConfigurator/TUNING_GUIDE_ArduCopter#842-pid-notch-tuning">tuning the PID notch filters</a>.
-    For ArduCopter notch analysis, also enable <b>Fast Attitude</b> and <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md#logging-for-notch-analysis">check the recorded frequency range</a>.
-    Without the <b>PID</b> bit set, the tool can use less detailed <code>RATE</code> messages where supported; some features will be unavailable.
-</p>
-</td></tr></table>
 
 
 <table>
@@ -250,6 +240,7 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
 
 <div id="FilterPlotsSection" style="display:none">
 
+<section id="TargetFilterSection">
 <table><tr><td style="width:1200px">
     <h2 style="text-align:center">
         Rate PID target filters
@@ -275,7 +266,9 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
 </div>
 <div id="TargetFilterStatus" role="status" style="margin-left: 50px; font-size: 13px;"></div>
 <div id="TargetFilterInfo" style="margin: 4px 0 14px 50px; font-size: 13px; color: #333;"></div>
+</section>
 
+<section id="ErrorFilterSection">
 <table><tr><td style="width:1200px">
     <h2 style="text-align:center">
         Rate PID error filters
@@ -300,6 +293,7 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
         data-tippy-content="Mark the logged center and bandwidth of the notch selected by NEF. This does not confirm which coefficients the controller applied." />
 </div>
 <div id="ErrorFilterInfo" style="margin: 4px 0 14px 50px; font-size: 13px; color: #333;"></div>
+</section>
 
 </div>
 

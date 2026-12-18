@@ -138,14 +138,8 @@ function reset() {
         Spectrogram.data[i].y = []
     }
     show_step_stats([])
-    for (let i = 0; i < target_filter_plot.data.length; i++) {
-        target_filter_plot.data[i].x = []
-        target_filter_plot.data[i].y = []
-    }
-    for (let i = 0; i < error_filter_plot.data.length; i++) {
-        error_filter_plot.data[i].x = []
-        error_filter_plot.data[i].y = []
-    }
+    target_filter_plot.data.length = 0
+    error_filter_plot.data.length = 0
     document.getElementById("FilterPlotsSection").style.display = "none"
 
     document.getElementById("calculate").disabled = true
@@ -370,12 +364,7 @@ function setup_plots() {
     Plotly.newPlot(plot, Spectrogram.data, Spectrogram.layout, {displaylogo: false});
 
     // Target filter plot setup
-    target_filter_plot.data = [
-        { mode: "lines", name: "Unfiltered target (RATE)", meta: "Unfiltered target (RATE)",
-          showlegend: true, hovertemplate: "" },
-        { mode: "lines", name: "Filtered target (PID)",   meta: "Filtered target (PID)",
-          showlegend: true, hovertemplate: "" }
-    ]
+    target_filter_plot.data = []
     target_filter_plot.layout = {
         xaxis: {title: {text: frequency_scale.label }, type: "linear", zeroline: false, showline: true, mirror: true},
         yaxis: {title: {text: amplitude_scale.label }, zeroline: false, showline: true, mirror: true },
@@ -388,12 +377,7 @@ function setup_plots() {
     Plotly.newPlot(plot, target_filter_plot.data, target_filter_plot.layout, {displaylogo: false});
 
     // Error filter plot setup
-    error_filter_plot.data = [
-        { mode: "lines", name: "Unfiltered error (Tar-Act)", meta: "Unfiltered error (Tar-Act)",
-          showlegend: true, hovertemplate: "" },
-        { mode: "lines", name: "Filtered error (PID Err)",  meta: "Filtered error (PID Err)",
-          showlegend: true, hovertemplate: "" }
-    ]
+    error_filter_plot.data = []
     error_filter_plot.layout = {
         xaxis: {title: {text: frequency_scale.label }, type: "linear", zeroline: false, showline: true, mirror: true},
         yaxis: {title: {text: amplitude_scale.label }, zeroline: false, showline: true, mirror: true },
@@ -617,7 +601,9 @@ function calculate_filter_ffts() {
         if (!plans.has(count)) {
             const window = hanning(count)
             const fft_size = 2 ** Math.ceil(Math.log2(count))
-            // Pad non-power-of-two windows for a finer grid when interpolating to shared bins.
+            // The selected window is a power of two, but matching its duration at
+            // 96 Hz takes 96 samples for a 64-sample window at 64 Hz. Pad only
+            // non-powers of two for FFTJS, doubling the grid density for interpolation.
             const fft = new FFTJS(fft_size === count ? fft_size : fft_size * 2)
             plans.set(count, { fft, window, correction: window_correction_factors(window),
                                input: new Array(fft.size).fill(0), output: fft.createComplexArray(), bins: new Map() })
@@ -664,17 +650,16 @@ function calculate_filter_ffts() {
         return { time, spectra }
     }
 
-    // Collect batches with their original test index, optionally transforming data.
-    // key_fn: string key name or function(batch) => Array
-    function get_batches(sets_arr, key_fn) {
+    // Keep the original test index when extracting each signal.
+    function get_batches(sets_arr, get_signal) {
         const batches = []
         if (sets_arr == null) return batches
         for (const [set_index, set] of sets_arr.entries()) {
             if (set == null) continue
             for (const batch of set) {
-                const d = typeof key_fn === 'function' ? key_fn(batch) : batch[key_fn]
-                if (!d || !Number.isFinite(batch.sample_rate) || batch.sample_rate <= 0) continue
-                batches.push({ time: batch.time, data: d, sample_rate: batch.sample_rate, set_index })
+                const data = get_signal(batch)
+                if (!data || !Number.isFinite(batch.sample_rate) || batch.sample_rate <= 0) continue
+                batches.push({ time: batch.time, data, sample_rate: batch.sample_rate, set_index })
             }
         }
         return batches
@@ -697,8 +682,14 @@ function calculate_filter_ffts() {
         let r = 0, p = 0
         while (r < rate_batches.length && p < pid_batches.length) {
             const raw = rate_batches[r], filtered = pid_batches[p]
-            if (raw.set_index < filtered.set_index) { r++; continue }
-            if (filtered.set_index < raw.set_index) { p++; continue }
+            if (raw.set_index < filtered.set_index) {
+                r++
+                continue
+            }
+            if (filtered.set_index < raw.set_index) {
+                p++
+                continue
+            }
 
             const raw_is_slower = raw.sample_rate <= filtered.sample_rate
             const slow = raw_is_slower ? raw : filtered
@@ -754,24 +745,20 @@ function calculate_filter_ffts() {
         pid_entry.filter_fft = {}
 
         // RATE desired rates and PID.Tar are both in degrees per second after loading.
-        const raw = get_batches(rate_entry.sets, "Tar")
-        const filtered = get_batches(pid_entry.sets, "Tar")
+        const raw = get_batches(rate_entry.sets, batch => batch.Tar)
+        const filtered = get_batches(pid_entry.sets, batch => batch.Tar)
         pid_entry.filter_fft.tar_paired = run_target_comparison(raw, filtered)
         pid_entry.filter_fft.tar_unfiltered = standalone_target(raw)
         pid_entry.filter_fft.tar_filtered = standalone_target(filtered)
 
         // Unfiltered error: Tar - Act (before error filter, both already unit-scaled)
         pid_entry.filter_fft.err_unfiltered = run_windowed_fft(
-            get_batches(pid_entry.sets, function(batch) {
-                const arr = new Array(batch.Tar.length)
-                for (let i = 0; i < arr.length; i++) arr[i] = batch.Tar[i] - batch.Act[i]
-                return arr
-            })
+            get_batches(pid_entry.sets, batch => array_sub(batch.Tar, batch.Act))
         )
 
         // Filtered error: PID.Err (already unit-scaled during load)
         pid_entry.filter_fft.err_filtered = run_windowed_fft(
-            get_batches(pid_entry.sets, "Err")
+            get_batches(pid_entry.sets, batch => batch.Err)
         )
     }
 }
@@ -1659,66 +1646,50 @@ function redraw_filter_plots() {
     // different gaps, so use the original test index and the selected axis's checkboxes.
     const selected_sets = selected.params.sets.map((_, i) => document.getElementById("set_selection_" + i).checked)
 
-    // --- Enable / disable frequency-line checkboxes ---
-    let has_lpf_tar = false, has_notch_tar = false
-    let has_lpf_err = false, has_notch_err = false
-    for (let i = 0; i < pid_entry.params.sets.length; i++) {
-        if (pid_entry.sets == null || pid_entry.sets[i] == null) continue
-        const s = pid_entry.params.sets[i]
-        if (s.Target_filter != null && s.Target_filter !== 0) has_lpf_tar = true
-        if (s.Error_filter  != null && s.Error_filter  !== 0) has_lpf_err = true
-        if (get_notch_band(s, "Notch_target")) has_notch_tar = true
-        if (get_notch_band(s, "Notch_error")) has_notch_err = true
+    function update_marker(id, available) {
+        const checkbox = document.getElementById(id)
+        if (checkbox.disabled || !available) {
+            checkbox.checked = available
+        }
+        checkbox.disabled = !available
+        return checkbox.checked
     }
-    const tar_lpf_cb   = document.getElementById("Tar_ShowLPF")
-    const tar_notch_cb = document.getElementById("Tar_ShowNotch")
-    const err_lpf_cb   = document.getElementById("Err_ShowLPF")
-    const err_notch_cb = document.getElementById("Err_ShowNotch")
-    // Default to checked the first time each checkbox becomes enabled (disabled → enabled transition)
-    if (tar_lpf_cb.disabled   && has_lpf_tar)   tar_lpf_cb.checked   = true
-    if (tar_notch_cb.disabled && has_notch_tar) tar_notch_cb.checked = true
-    if (err_lpf_cb.disabled   && has_lpf_err)   err_lpf_cb.checked   = true
-    if (err_notch_cb.disabled && has_notch_err) err_notch_cb.checked = true
-    tar_lpf_cb.disabled   = !has_lpf_tar;   if (!has_lpf_tar)   tar_lpf_cb.checked   = false
-    tar_notch_cb.disabled = !has_notch_tar; if (!has_notch_tar) tar_notch_cb.checked = false
-    err_lpf_cb.disabled   = !has_lpf_err;   if (!has_lpf_err)   err_lpf_cb.checked   = false
-    err_notch_cb.disabled = !has_notch_err; if (!has_notch_err) err_notch_cb.checked = false
 
-    // Build vertical-line shapes (and notch bandwidth shading) for a filter plot.
-    // lpf_key / notch_key are property names in pid_entry.params.sets[i].
-    function build_filter_shapes(test_indices, lpf_key, notch_key, show_lpf, show_notch) {
+    // Only filters in the contributing tests determine which plots and controls are available.
+    function update_filter_section(section, prefix, test_indices, lpf_key, notch_key, show_notice) {
         const shapes = []
         const lpf_freqs  = new Set()
         const notch_bands = new Map()
         const notch_centres = new Set()
         for (const i of test_indices) {
             const s = pid_entry.params.sets[i]
-            if (show_lpf) {
-                const f = s[lpf_key]
-                if (f != null && f !== 0) lpf_freqs.add(f)
-            }
-            if (show_notch) {
-                const band = get_notch_band(s, notch_key)
-                if (band) {
-                    const { f, q } = band
-                    notch_centres.add(f)
-                    notch_bands.set(`${f}:${q}`, [f, q])
-                }
+            if (s[lpf_key] > 0) lpf_freqs.add(s[lpf_key])
+            const band = get_notch_band(s, notch_key)
+            if (band) {
+                const { f, q } = band
+                notch_centres.add(f)
+                notch_bands.set(`${f}:${q}`, [f, q])
             }
         }
-        for (const f of lpf_freqs) {
-            const x = frequency_scale.fun([f])[0]
-            shapes.push({ type: 'line', x0: x, x1: x, y0: 0, y1: 1, yref: 'paper',
-                           line: { color: 'rgba(30,120,255,0.75)', dash: 'dash', width: 1.5 } })
+        section.hidden = !show_notice && lpf_freqs.size === 0 && notch_bands.size === 0
+        if (update_marker(prefix + "_ShowLPF", lpf_freqs.size > 0)) {
+            for (const f of lpf_freqs) {
+                const x = frequency_scale.fun([f])[0]
+                shapes.push({ type: 'line', x0: x, x1: x, y0: 0, y1: 1, yref: 'paper',
+                               line: { color: 'rgba(30,120,255,0.75)', dash: 'dash', width: 1.5 } })
+            }
         }
+        if (!update_marker(prefix + "_ShowNotch", notch_bands.size > 0)) return shapes
+        let show_band_legend = true
         for (const [f, q] of notch_bands.values()) {
             // The configured bandwidth is f / q across both sides of the centre.
             const half_bw = f / (2 * q)
             const x_lo  = frequency_scale.fun([Math.max(f - half_bw, 0.01)])[0]
             const x_hi  = frequency_scale.fun([f + half_bw])[0]
-            // Grey band covering the notch bandwidth
             shapes.push({ type: 'rect', x0: x_lo, x1: x_hi, y0: 0, y1: 1, yref: 'paper',
-                           fillcolor: 'rgba(150,150,150,0.2)', line: { width: 0 }, layer: 'below' })
+                           name: 'Notch bandwidth', showlegend: show_band_legend,
+                           fillcolor: 'rgba(220,80,0,0.18)', line: { width: 0 }, layer: 'below' })
+            show_band_legend = false
         }
         for (const f of notch_centres) {
             // Centre frequency line
@@ -1731,17 +1702,16 @@ function redraw_filter_plots() {
 
     const fft_cache = pid_entry.filter_fft
 
-    // Include only FFT windows whose centers fall within the selected time range.
+    // Keep each test on its own frequency grid and average only within that test.
     const start_time = parseFloat(document.getElementById("TimeStart").value)
     const end_time = parseFloat(document.getElementById("TimeEnd").value)
     function select_filter_windows({ time, spectra }) {
-        return spectra.filter((window, i) => selected_sets[window.set_index] && time[i] >= start_time && time[i] <= end_time)
-    }
-
-    function contributing_tests(...window_groups) {
-        const tests = new Set()
-        for (const windows of window_groups) {
-            for (const { set_index } of windows) tests.add(set_index)
+        const tests = new Map()
+        for (const [i, window] of spectra.entries()) {
+            const index = window.set_index
+            if (!selected_sets[index] || time[i] < start_time || time[i] > end_time) continue
+            if (!tests.has(index)) tests.set(index, [])
+            tests.get(index).push(window)
         }
         return tests
     }
@@ -1757,7 +1727,6 @@ function redraw_filter_plots() {
     }
 
     function compute_mean_spectrum(windows, bins) {
-        if (windows.length === 0) return { x: [], y: [] }
         bins ??= slowest_bins(windows)
         const sum = new Array(bins.length).fill(0)
         for (const { bins: native_bins, magnitude, correction, resolution } of windows) {
@@ -1775,81 +1744,83 @@ function redraw_filter_plots() {
 
     const hovertemplate = "<extra></extra>%{meta}<br>" + frequency_scale.hover("x") + "<br>" + amplitude_scale.hover("y")
 
-    // --- Target filter plot ---
-    const pairs = select_filter_windows(fft_cache.tar_paired)
-    let raw_windows = [], filtered_windows = [], bins, target_status = ""
-    if (pairs.length > 0) {
-        bins = slowest_bins(pairs)
-        raw_windows = pairs.map(pair => pair.raw)
-        filtered_windows = pairs.map(pair => pair.filtered)
-        if (pairs.some(pair => pair.different_rates)) {
-            target_status = "RATE and PID have different logging rates in this selection. Aliasing can make the spectra differ even with filters off. Do not use this overlay to measure attenuation."
+    const multiple_tests = selected_sets.length > 1
+    function add_trace(plot, index, label, windows, filtered, bins) {
+        const name = multiple_tests ? `Test ${index + 1} · ${label}` : label
+        const trace = compute_mean_spectrum(windows, bins)
+        if (multiple_tests) {
+            trace.line = { color: plot_default_color(index), dash: filtered ? "solid" : "dash" }
         }
-    } else if (selected_sets.some(Boolean)) {
-        const raw = select_filter_windows(fft_cache.tar_unfiltered())
-        const filtered = select_filter_windows(fft_cache.tar_filtered())
-        if (raw.length > 0 && filtered.length === 0) {
-            raw_windows = raw
-            target_status = "Only RATE has target FFT windows in this selection. No filter comparison is available."
-        } else if (filtered.length > 0 && raw.length === 0) {
-            filtered_windows = filtered
-            target_status = "Only PID has target FFT windows in this selection. No filter comparison is available."
-        } else {
-            target_status = "No shared RATE and PID target FFT windows in this selection."
-        }
+        plot.data.push({ ...trace, mode: "lines", name, meta: name, hovertemplate, showlegend: true })
     }
-    const tar_unfilt = compute_mean_spectrum(raw_windows, bins)
-    const tar_filt   = compute_mean_spectrum(filtered_windows, bins)
-    // RATE alone does not show the PID filter settings.
-    const target_tests = contributing_tests(filtered_windows)
-    document.getElementById("TargetFilterStatus").textContent = target_status
 
-    target_filter_plot.data[0].x = tar_unfilt.x
-    target_filter_plot.data[0].y = tar_unfilt.y
-    target_filter_plot.data[0].hovertemplate = hovertemplate
+    const pairs = select_filter_windows(fft_cache.tar_paired)
+    const raw_errors = select_filter_windows(fft_cache.err_unfiltered)
+    const filtered_errors = select_filter_windows(fft_cache.err_filtered)
+    const target_tests = []
+    const error_tests = []
+    const notices = []
+    let raw_targets
+    let filtered_targets
+    let have_unpaired_target = false
+    target_filter_plot.data.length = 0
+    error_filter_plot.data.length = 0
 
-    target_filter_plot.data[1].x = tar_filt.x
-    target_filter_plot.data[1].y = tar_filt.y
-    target_filter_plot.data[1].hovertemplate = hovertemplate
+    for (const [i, checked] of selected_sets.entries()) {
+        if (!checked) continue
+        const prefix = multiple_tests ? `Test ${i + 1}: ` : ""
+        const paired = pairs.get(i)
+        if (paired) {
+            const bins = slowest_bins(paired)
+            add_trace(target_filter_plot, i, "Unfiltered target (RATE)", paired.map(pair => pair.raw), false, bins)
+            add_trace(target_filter_plot, i, "Filtered target (PID)", paired.map(pair => pair.filtered), true, bins)
+            target_tests.push(i)
+            if (paired.some(pair => pair.different_rates)) {
+                notices.push(prefix + "RATE and PID have different logging rates in this selection. Aliasing can make the spectra differ even with filters off. Do not use this overlay to measure attenuation.")
+            }
+        } else {
+            // Only compute standalone spectra for selections missing a paired comparison.
+            raw_targets ??= select_filter_windows(fft_cache.tar_unfiltered())
+            filtered_targets ??= select_filter_windows(fft_cache.tar_filtered())
+            const raw = raw_targets.get(i)
+            const filtered = filtered_targets.get(i)
+            if (raw && !filtered) {
+                add_trace(target_filter_plot, i, "Unfiltered target (RATE)", raw, false)
+                notices.push(prefix + "Only RATE has target FFT windows in this selection. No filter comparison is available.")
+            } else if (filtered && !raw) {
+                add_trace(target_filter_plot, i, "Filtered target (PID)", filtered, true)
+                target_tests.push(i)
+                notices.push(prefix + "Only PID has target FFT windows in this selection. No filter comparison is available.")
+            } else if (raw && filtered) {
+                notices.push(prefix + "No shared RATE and PID target FFT windows in this selection.")
+            }
+            // Keep the notice for a configured filter, but never annotate RATE alone with PID settings.
+            if (raw) {
+                const set = pid_entry.params.sets[i]
+                if (set.Target_filter > 0 || get_notch_band(set, "Notch_target")) have_unpaired_target = true
+            }
+        }
 
-    target_filter_plot.layout.xaxis.type       = frequency_scale.type
-    target_filter_plot.layout.xaxis.title.text = frequency_scale.label
-    target_filter_plot.layout.yaxis.title.text = amplitude_scale.label
-    target_filter_plot.layout.shapes = build_filter_shapes(
-        target_tests, "Target_filter", "Notch_target",
-        tar_lpf_cb.checked, tar_notch_cb.checked)
+        const raw_error = raw_errors.get(i)
+        const filtered_error = filtered_errors.get(i)
+        if (raw_error) add_trace(error_filter_plot, i, "Unfiltered error (Tar-Act)", raw_error, false)
+        if (filtered_error) add_trace(error_filter_plot, i, "Filtered error (PID Err)", filtered_error, true)
+        if (raw_error || filtered_error) error_tests.push(i)
+    }
+    document.getElementById("TargetFilterStatus").textContent = notices.join(" ")
 
-    Plotly.redraw("TargetFilterPlot")
+    function draw_filter_plot(plot, id, prefix, tests, lpf_key, notch_key, show_notice = false) {
+        const section = document.getElementById(id + "FilterSection")
+        plot.layout.xaxis.type = frequency_scale.type
+        plot.layout.xaxis.title.text = frequency_scale.label
+        plot.layout.yaxis.title.text = amplitude_scale.label
+        plot.layout.shapes = update_filter_section(section, prefix, tests, lpf_key, notch_key, show_notice)
+        if (!section.hidden) Plotly.redraw(id + "FilterPlot")
+        render_filter_info(id + "FilterInfo", pid_entry, tests, lpf_key, notch_key)
+    }
 
-    // --- Target filter info ---
-    render_filter_info("TargetFilterInfo", pid_entry, target_tests, "Target_filter", "Notch_target")
-
-    // --- Error filter plot ---
-    const unfiltered_error_windows = select_filter_windows(fft_cache.err_unfiltered)
-    const filtered_error_windows = select_filter_windows(fft_cache.err_filtered)
-    const err_unfilt = compute_mean_spectrum(unfiltered_error_windows)
-    const err_filt   = compute_mean_spectrum(filtered_error_windows)
-    const error_tests = contributing_tests(unfiltered_error_windows, filtered_error_windows)
-
-    error_filter_plot.data[0].x = err_unfilt.x
-    error_filter_plot.data[0].y = err_unfilt.y
-    error_filter_plot.data[0].hovertemplate = hovertemplate
-
-    error_filter_plot.data[1].x = err_filt.x
-    error_filter_plot.data[1].y = err_filt.y
-    error_filter_plot.data[1].hovertemplate = hovertemplate
-
-    error_filter_plot.layout.xaxis.type       = frequency_scale.type
-    error_filter_plot.layout.xaxis.title.text = frequency_scale.label
-    error_filter_plot.layout.yaxis.title.text = amplitude_scale.label
-    error_filter_plot.layout.shapes = build_filter_shapes(
-        error_tests, "Error_filter", "Notch_error",
-        err_lpf_cb.checked, err_notch_cb.checked)
-
-    Plotly.redraw("ErrorFilterPlot")
-
-    // --- Error filter info ---
-    render_filter_info("ErrorFilterInfo", pid_entry, error_tests, "Error_filter", "Notch_error")
+    draw_filter_plot(target_filter_plot, "Target", "Tar", target_tests, "Target_filter", "Notch_target", have_unpaired_target)
+    draw_filter_plot(error_filter_plot, "Error", "Err", error_tests, "Error_filter", "Notch_error")
 }
 
 // Populate a filter-info div with LPF cut-off and optional notch parameters.
@@ -1902,7 +1873,10 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
         rows.push({ label: sets.length > 1 ? `Test ${i + 1}` : null, html })
     }
 
-    if (rows.length === 0) { el.innerHTML = ""; return }
+    if (rows.length === 0) {
+        el.innerHTML = ""
+        return
+    }
 
     // Check whether all rows are identical (skip test labels in that case)
     const all_same = rows.every(r => r.html === rows[0].html)
@@ -1917,7 +1891,7 @@ function render_filter_info(element_id, pid_entry, visible_sets, lpf_key, notch_
         }
     }
     if (has_logged_notch) {
-        out += "<p>The shaded band shows the logged configuration. After an edit to Q or attenuation alone, ArduPilot may keep the previous coefficients until the center frequency or controller sample rate changes.</p>"
+        out += "<p>The orange band shows the logged notch bandwidth. After an edit to Q or attenuation alone, ArduPilot may keep the previous coefficients until the center frequency or controller sample rate changes.</p>"
     }
     el.innerHTML = out
 }

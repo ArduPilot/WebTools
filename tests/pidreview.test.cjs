@@ -62,7 +62,6 @@ async function loadReview(messages, windowSize = sampleRate) {
     const context = vm.createContext({
         FFTJS, ParsedLog, performance,
         Plotly: {redraw() {}, purge() {}, newPlot() {}},
-        plot_default_color: () => '#000000',
         open_in_update() {},
         document: {
             createElement, createTextNode: text => text,
@@ -77,7 +76,7 @@ async function loadReview(messages, windowSize = sampleRate) {
         context.document.getElementById(id).disabled = true;
     }
     const read = path => readFileSync(join(__dirname, '..', path), 'utf8');
-    for (const file of ['Libraries/Array_Math.js', 'Libraries/fft.js', 'Libraries/LogHelpers.js']) {
+    for (const file of ['Libraries/Array_Math.js', 'Libraries/fft.js', 'Libraries/LogHelpers.js', 'Libraries/Plotly_helpers.js']) {
         vm.runInContext(read(file), context, {filename: file});
     }
     // Substitute the parser at the browser import boundary; use the real loading and spectral code.
@@ -91,7 +90,7 @@ async function loadReview(messages, windowSize = sampleRate) {
     }
     context.flight_data.data = Array.from({length: 4}, () => ({}));
     for (const plot of [context.target_filter_plot, context.error_filter_plot]) {
-        plot.data = [{}, {}];
+        plot.data = [];
         plot.layout = {xaxis: {title: {}}, yaxis: {title: {}}};
     }
     context.frequency_scale = context.fft_frequency_scale(false, false);
@@ -106,7 +105,14 @@ async function loadReview(messages, windowSize = sampleRate) {
         filterLayouts: {target: context.target_filter_plot.layout, error: context.error_filter_plot.layout},
         filterInfo: plot => elements.get(plot === 'target' ? 'TargetFilterInfo' : 'ErrorFilterInfo').innerHTML,
         targetStatus: () => context.document.getElementById('TargetFilterStatus').textContent,
-        filtersVisible: () => elements.get('FilterPlotsSection').style.display !== 'none',
+        filterVisible: plot => elements.get('FilterPlotsSection').style.display !== 'none' &&
+            !elements.get(plot === 'target' ? 'TargetFilterSection' : 'ErrorFilterSection').hidden,
+        toggleMarker(id) {
+            const checkbox = elements.get(id);
+            assert.equal(checkbox.disabled, false);
+            checkbox.checked = !checkbox.checked;
+            context.redraw();
+        },
         recalculate(windowSize) {
             elements.get('FFTWindow_size').value = windowSize;
             context.clear_calculation();
@@ -157,6 +163,8 @@ function copterMessages(signal, timeUs = TimeUS) {
 test('Copter target spectra agree with the filters off when RATE is logged in degrees per second', async () => {
     // Both 4.6.3 and 4.7.3 log RATE in degrees per second and Copter PID targets in radians per second.
     const review = await loadReview(copterMessages(sine(5)));
+    assert.equal(review.filterVisible('target'), false);
+    assert.equal(review.filterVisible('error'), false);
     assertTargetPeaks(review.targetTraces, 5);
 });
 
@@ -164,13 +172,13 @@ test('Calculate shows filter spectra as soon as the window fits the log', async 
     const messages = copterMessages(sine(5));
     messages.PIDR.Err = messages.PIDR.Tar;
     const review = await loadReview(messages, 512);
-    const traces = [...review.targetTraces, ...review.errorTraces];
-    for (const trace of traces) assert.equal(trace.x.length, 0);
+    assert.equal(review.targetTraces.length + review.errorTraces.length, 0);
 
     review.recalculate(sampleRate);
 
     assertTargetPeaks(review.targetTraces, 5);
-    for (const trace of traces) {
+    assert.equal(review.errorTraces.length, 2);
+    for (const trace of [...review.targetTraces, ...review.errorTraces]) {
         assert.equal(trace.x.length, 33);
         assert.ok(Math.abs(trace.y[trace.x.indexOf(frequency)] - 5) < 0.01);
     }
@@ -190,7 +198,7 @@ test('Calculate selects newly eligible tests and keeps existing choices', async 
     review.selectTimeRange(4, 7);
     assertTargetPeaks(review.targetTraces, 8);
     review.selectTimeRange(8, 11);
-    for (const trace of review.targetTraces) assert.equal(trace.x.length, 0, 'Test 3 should remain hidden');
+    assert.equal(review.targetTraces.length, 0, 'Test 3 should remain hidden');
 });
 
 test('target spectra exclude windows from intervals recorded by only one stream', async () => {
@@ -236,8 +244,25 @@ test('paired target spectra use the same duration and frequency range at differe
     assert.ok(Math.abs(peak(filtered) - 5) < 0.01);
 
     review.showPSD();
-    assert.ok(Math.abs(peak(filtered) - peak(raw) - 20 * Math.log10(5 / 12)) < 0.1,
+    const [rawPSD, filteredPSD] = review.targetTraces;
+    assert.ok(Math.abs(peak(filteredPSD) - peak(rawPSD) - 20 * Math.log10(5 / 12)) < 0.1,
         'different logging rates should not add a PSD offset to the measured attenuation');
+});
+
+test('a 64-sample RATE window matches 96 PID samples without a padding gain or PSD offset', async () => {
+    const fast = Array.from({length: 288}, (_, i) => i / 96);
+    const tone = times => times.map(t => 5 * Math.sin(2 * Math.PI * 12 * t));
+    const messages = copterMessages(tone(time));
+    messages.PIDR = pidMessage(radians(tone(fast)), timestamps(fast));
+    const review = await loadReview(messages);
+    const peak = trace => trace.y[trace.x.indexOf(12)];
+    for (const trace of review.targetTraces) {
+        assert.equal(trace.x.at(-1), 32);
+        assert.ok(Math.abs(peak(trace) - 5) < 0.01);
+    }
+    review.showPSD();
+    const [raw, filtered] = review.targetTraces;
+    assert.ok(Math.abs(peak(raw) - peak(filtered)) < 0.1);
 });
 
 test('disjoint RATE and PID intervals do not appear as a filter comparison', async () => {
@@ -246,12 +271,13 @@ test('disjoint RATE and PID intervals do not appear as a filter comparison', asy
     messages.PIDR = pidMessage(radians(sine(12, laterTimes)), timestamps(laterTimes));
     const review = await loadReview(messages);
 
-    for (const trace of review.targetTraces) assert.equal(trace.x.length, 0);
+    assert.equal(review.targetTraces.length, 0);
     assert.match(review.targetStatus(), /no shared/i);
 
     review.selectTimeRange(4, 7);
-    const [raw, filtered] = review.targetTraces;
-    assert.equal(raw.x.length, 0);
+    assert.equal(review.targetTraces.length, 1);
+    const [filtered] = review.targetTraces;
+    assert.match(filtered.name, /Filtered target/);
     assert.ok(Math.abs(filtered.y[filtered.x.indexOf(frequency)] - 12) < 0.01);
     assert.match(review.targetStatus(), /only PID/i);
 });
@@ -280,7 +306,7 @@ function quadPlaneMessages() {
     const vtolTarget = sine(5);
     return {
         VER: {FWS: ['ArduPlane'], BU: [3]},
-        PARM: params('RLL_RATE_FLTT', 'Q_A_RAT_RLL_FLTT'),
+        PARM: {TimeUS: [0, 0], Name: ['RLL_RATE_FLTT', 'Q_A_RAT_RLL_FLTT'], Value: [10, 10]},
         RATE: rateMessage(vtolTarget),
         PIQR: pidMessage(radians(vtolTarget)),
         PIDR: pidMessage(sine(20)),
@@ -291,7 +317,8 @@ test('QuadPlane RATE and PIQR selections compare the VTOL target spectra', async
     const review = await loadReview(quadPlaneMessages());
     for (const axis of ['RATE_R', 'PIQR']) {
         review.selectAxis(axis);
-        assert.ok(review.filtersVisible(), `filter plots should be visible for ${axis}`);
+        assert.ok(review.filterVisible('target'), `target filters should be visible for ${axis}`);
+        assert.equal(review.filterVisible('error'), false);
         assertTargetPeaks(review.targetTraces, 5);
     }
 });
@@ -300,12 +327,12 @@ test('fixed-wing PID and unpaired QuadPlane RATE selections do not show filter c
     const mixed = quadPlaneMessages();
     const review = await loadReview(mixed);
     review.selectAxis('PIDR');
-    assert.equal(review.filtersVisible(), false, 'fixed-wing PID cannot be compared to VTOL RATE');
+    assert.equal(review.filterVisible('target'), false, 'fixed-wing PID cannot be compared to VTOL RATE');
 
     delete mixed.PIQR;
     const missingVtolPid = await loadReview(mixed);
     missingVtolPid.selectAxis('RATE_R');
-    assert.equal(missingVtolPid.filtersVisible(), false, 'RATE cannot fall back to the fixed-wing PID');
+    assert.equal(missingVtolPid.filterVisible('target'), false, 'RATE cannot fall back to the fixed-wing PID');
 });
 
 // Two evenly sampled sections, separated by a gap so they become distinct log batches.
@@ -374,6 +401,17 @@ test('a brief change in sample spacing does not interrupt the filter spectra', a
     assertTargetPeaks(review.targetTraces, 5);
 });
 
+test('one dropped sample does not split a batch into two unusable pieces', async () => {
+    const times = time.filter((_, i) => i !== 96);
+    const review = await loadReview(copterMessages(sine(5, times), timestamps(times)), 128);
+    assert.equal(review.targetTraces.length, 2);
+    for (const trace of review.targetTraces) {
+        assert.equal(trace.x.length, 65);
+        const peak = trace.x[trace.y.indexOf(Math.max(...trace.y))];
+        assert.ok(Math.abs(peak - frequency) < 0.1);
+    }
+});
+
 test('filter time selection still finds a transient after a different logging rate is added', async () => {
     const transient = sine(5, slowTimes).map((value, i) => slowTimes[i] < 1 ? value : 0);
     const reference = await loadReview(copterMessages(transient, timestamps(slowTimes)));
@@ -397,6 +435,9 @@ test('target and error plots shade a 20 Hz band around an 80 Hz notch with Q=4',
         const band = shapes.find(shape => shape.type === 'rect');
         const center = shapes.find(shape => shape.type === 'line');
         assert.deepEqual([band?.x0, band?.x1], [70, 90], `${plot} notch band`);
+        assert.equal(band.name, 'Notch bandwidth');
+        assert.equal(band.showlegend, true);
+        assert.match(band.fillcolor, /^rgba\(220,80,0,/);
         assert.deepEqual([center?.x0, center?.x1], [80, 80], `${plot} notch center`);
     }
 });
@@ -408,7 +449,7 @@ for (const [q, attenuation] of [[0, 40], [0.5, 40], [2, 0]]) {
             FILT1_NOTCH_FREQ: 16, FILT1_NOTCH_Q: 2, FILT1_NOTCH_ATT: 40,
         }, {FILT1_NOTCH_FREQ: 24, FILT1_NOTCH_Q: q, FILT1_NOTCH_ATT: attenuation}));
 
-        // The valid test still shows its band when averaged alongside the rejected notch.
+        // The valid test still shows its band alongside the rejected notch.
         for (const plot of ['target', 'error']) {
             const bands = review.filterLayouts[plot].shapes.filter(shape => shape.type === 'rect');
             assert.deepEqual(Array.from(bands, shape => [shape.x0, shape.x1]), [[12, 20]]);
@@ -446,6 +487,30 @@ function filterLines(review, plot) {
     return Array.from(review.filterLayouts[plot].shapes.filter(shape => shape.type === 'line'), shape => shape.x0);
 }
 
+test('each plot requires a configured filter in the tests contributing to its spectrum', async () => {
+    const review = await loadReview(twoFilterTests({
+        ATC_RAT_RLL_FLTT: 10, ATC_RAT_RLL_FLTE: 0, ATC_RAT_RLL_NEF: 0, FILT1_NOTCH_FREQ: 16,
+    }, {ATC_RAT_RLL_FLTT: 0, ATC_RAT_RLL_NEF: 1}));
+
+    for (const axis of ['PIDR', 'RATE_R']) {
+        review.selectAxis(axis);
+        review.selectTimeRange(0, 7);
+        assert.equal(review.filterVisible('target'), true);
+        assert.equal(review.filterVisible('error'), true);
+        review.setTestVisible(2, false);
+        assert.equal(review.filterVisible('target'), true);
+        assert.equal(review.filterVisible('error'), false);
+        review.toggleMarker('Tar_ShowLPF');
+        assert.deepEqual(filterLines(review, 'target'), []);
+        assert.equal(review.filterVisible('target'), true, 'hiding the marker should leave the plot visible');
+        review.setTestVisible(2, true);
+        review.selectTimeRange(4, 7);
+        assert.equal(review.filterVisible('target'), false);
+        assert.equal(review.filterVisible('error'), true);
+        assert.deepEqual(filterLines(review, 'error'), [16]);
+    }
+});
+
 test('a notch enabled during the log does not appear on earlier spectra', async () => {
     const review = await loadReview(twoFilterTests({
         ATC_RAT_RLL_NTF: 1, ATC_RAT_RLL_NEF: 1, FILT1_TYPE: 0,
@@ -456,6 +521,7 @@ test('a notch enabled during the log does not appear on earlier spectra', async 
         review.selectTimeRange(0, 3);
         assertTargetPeaks(review.targetTraces, 4);
         for (const plot of ['target', 'error']) {
+            assert.equal(review.filterVisible(plot), false);
             assert.equal(review.filterLayouts[plot].shapes.length, 0);
             assert.match(review.filterInfo(plot), /FILT1_TYPE = 0.*no notch configured/i);
             assert.doesNotMatch(review.filterInfo(plot), /16\.0 Hz/);
@@ -464,6 +530,7 @@ test('a notch enabled during the log does not appear on earlier spectra', async 
         review.selectTimeRange(4, 7);
         assertTargetPeaks(review.targetTraces, 12);
         for (const plot of ['target', 'error']) {
+            assert.equal(review.filterVisible(plot), true);
             assert.deepEqual(filterLines(review, plot), [16]);
             assert.match(review.filterInfo(plot), /FILT1_NOTCH_FREQ = 16\.0 Hz/);
         }
@@ -498,10 +565,8 @@ test('a time range inside a log gap clears both filter plots and their settings'
     // The first batch ends at 3 s, and the next starts at 4 s.
     review.selectTimeRange(3.2, 3.4);
     for (const [plot, traces] of [['target', review.targetTraces], ['error', review.errorTraces]]) {
-        for (const trace of traces) {
-            assert.equal(trace.x.length, 0, `${plot} spectrum must not include windows outside the range`);
-            assert.equal(trace.y.length, 0);
-        }
+        assert.equal(traces.length, 0, `${plot} spectrum must not include windows outside the range`);
+        assert.equal(review.filterVisible(plot), false);
     }
     for (const plot of ['target', 'error']) {
         assert.equal(review.filterLayouts[plot].shapes.length, 0, `${plot} filter markers`);
@@ -548,7 +613,20 @@ test('PID and RATE test checkboxes update both filter spectra, markers and detai
 
     for (const axis of ['PIDR', 'RATE_R']) {
         review.selectAxis(axis);
-        assertTargetPeaks(review.targetTraces, 8);
+        for (const traces of [review.targetTraces, review.errorTraces]) {
+            assert.equal(traces.length, 4);
+            for (const [index, amplitude] of [4, 12].entries()) {
+                const pair = traces.slice(2 * index, 2 * index + 2);
+                assertTargetPeaks(pair, amplitude);
+                for (const trace of pair) {
+                    assert.ok(trace.name.startsWith(`Test ${index + 1} · `));
+                    assert.equal(trace.meta, trace.name);
+                }
+                assert.equal(pair[0].line.color, pair[1].line.color);
+                assert.notEqual(pair[0].line.dash, pair[1].line.dash);
+            }
+            assert.notEqual(traces[0].line.color, traces[2].line.color);
+        }
         review.setTestVisible(2, false);
 
         assertTargetPeaks(review.targetTraces, 4);
@@ -563,16 +641,15 @@ test('PID and RATE test checkboxes update both filter spectra, markers and detai
         }
 
         review.setTestVisible(1, false);
-        for (const trace of [...review.targetTraces, ...review.errorTraces]) {
-            assert.equal(trace.x.length, 0);
-            assert.equal(trace.y.length, 0);
-        }
+        assert.equal(review.targetTraces.length + review.errorTraces.length, 0);
         for (const plot of ['target', 'error']) {
             assert.equal(review.filterLayouts[plot].shapes.length, 0);
             assert.equal(review.filterInfo(plot), '');
         }
 
         review.setTestVisible(2, true);
+        assert.equal(review.targetTraces.length, 2);
+        assert.match(review.targetTraces[0].name, /^Test 2 /);
         assertTargetPeaks(review.targetTraces, 12);
         assert.deepEqual(filterLines(review, 'target'), [20, 24]);
         assert.deepEqual(filterLines(review, 'error'), [21, 24]);
@@ -612,6 +689,7 @@ test('changing Q on the same notch slot creates a new test and preserves both ba
     review.setTestVisible(2, true);
     const bands = review.filterLayouts.target.shapes.filter(shape => shape.type === 'rect');
     assert.deepEqual(Array.from(bands, shape => [shape.x0, shape.x1]), [[12, 20], [14, 18]]);
+    assert.equal(bands.filter(band => band.showlegend).length, 1);
 });
 
 for (const [field, value, displayed] of [['NOTCH_Q', 4, '4.00'], ['NOTCH_ATT', 30, '30.0 dB']]) {
@@ -647,13 +725,21 @@ test('a RATE test keeps its own windows when its paired PID skips that interval'
     };
     const review = await loadReview(messages);
     review.selectAxis('RATE_R');
+    // The unpaired test keeps its own RATE trace even while the other two have paired data.
+    assert.equal(review.targetTraces.length, 5);
+    assert.match(review.targetTraces[2].name, /^Test 2 · Unfiltered target/);
+    assert.match(review.targetStatus(), /^Test 2: Only RATE/);
+    assert.doesNotMatch(review.filterInfo('target'), /Test 2/);
+    assert.equal(review.errorTraces.length, 4);
     review.setTestVisible(1, false);
     review.setTestVisible(3, false);
 
-    const [raw, filtered] = review.targetTraces;
+    assert.equal(review.targetTraces.length, 1);
+    const [raw] = review.targetTraces;
     const peak = raw.y[raw.x.indexOf(frequency)];
     assert.ok(Math.abs(peak - 8) < 0.01, `expected only the middle RATE test, got ${peak} deg/s`);
-    for (const trace of [filtered, ...review.errorTraces]) assert.equal(trace.x.length, 0);
+    assert.equal(review.errorTraces.length, 0);
+    assert.equal(review.filterVisible('target'), true);
     assert.match(review.targetStatus(), /only RATE/i);
     assert.deepEqual(filterLines(review, 'target'), []);
 
