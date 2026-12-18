@@ -187,7 +187,7 @@ function setup_freq_response_plots() {
         margin: { b: 50, l: 50, r: 50, t: 20 },
     }
 
-    plot = document.getElementById("FFTPlotMag")
+    var plot = document.getElementById("FFTPlotMag")
     Plotly.purge(plot)
     Plotly.newPlot(plot, fft_plot.data, fft_plot.layout, {displaylogo: false});
 
@@ -734,7 +734,7 @@ function load_log(log_file) {
 
         sid_sets.tstart = []
         sid_sets.tend = []
-        j = 0
+        let j = 0
         sid_sets.tstart[j] = SIDD_time[0]
         for (let k=1;k<SIDD_time.length;k++) {
             if (SIDD_time[k]-SIDD_time[k-1] > 0.5) {
@@ -784,7 +784,7 @@ function load_log(log_file) {
     if ("MSG" in log.messageTypes) {
         const msg_text = log.get("MSG", "Message")
         for (let k=0;k<msg_text.length;k++) {
-            parts = msg_text[k].split(" ")
+            const parts = msg_text[k].split(" ")
             if (parts[0] == "ArduPlane") {
                 if (sid_sets.axis[0] > 19) {
                     vehicle_type = "ArduPlane_FW"
@@ -940,7 +940,7 @@ function setup_FFT_data() {
                                     meta: meta_prefix + plot_types[1],
                                     hovertemplate: "" }
 
-    plot = document.getElementById("FFTPlotMag")
+    var plot = document.getElementById("FFTPlotMag")
     Plotly.purge(plot)
     Plotly.newPlot(plot, fft_plot.data, fft_plot.layout, {displaylogo: false});
 
@@ -1379,11 +1379,11 @@ function load_vtol_time_history_data(t_start, t_end, axis) {
     PilotInputData = array_scale(PilotInputData, 0.01745)
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
-    DRBInputData = PilotInputData
-    DRBRespData = array_sub(AttData, DRBInputData)
+    const DRBInputData = PilotInputData
+    const DRBRespData = array_sub(AttData, DRBInputData)
 
-    SysBLInputData = ActInputData
-    SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
+    const SysBLInputData = ActInputData
+    const SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
 
 
     var data = {
@@ -1564,7 +1564,7 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
     }
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
-    DRBInputData = PilotInputData
+    const DRBInputData = PilotInputData
     
     // use integrated velocity to remove bias from position data
     let intrate = new Array(RateData.length).fill(0);
@@ -1580,8 +1580,8 @@ function load_posctrl_time_history_data(t_start, t_end, axis) {
     console.log("DRBinputData: ", DRBInputData)
     console.log("intrate: ", intrate)
 
-    SysBLInputData = ActInputData
-    SysBLOutputData = array_sub(PilotInputData, ActInputData)
+    const SysBLInputData = ActInputData
+    const SysBLOutputData = array_sub(PilotInputData, ActInputData)
 
     var data = {
         PilotInput: PilotInputData,
@@ -1688,11 +1688,11 @@ function load_fw_time_history_data(t_start, t_end, axis) {
     PilotInputData = array_scale(PilotInputData, 0.01745)
 
     // Pull Targ for input to Attitude Disturbance Rejection Transfer Function
-    DRBInputData = PilotInputData
-    DRBRespData = array_sub(AttData, DRBInputData)
+    const DRBInputData = PilotInputData
+    const DRBRespData = array_sub(AttData, DRBInputData)
 
-    SysBLInputData = ActInputData
-    SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
+    const SysBLInputData = ActInputData
+    const SysBLOutputData = array_sub(array_scale(PilotInputData, 1.0/0.01745), ActInputData)
 
 
     var data = {
@@ -1925,10 +1925,10 @@ async function load_parameters(file) {
     if (!form_exists()) { alert("Press Calculate first"); return }
     var text = await file.text();
     var lines = text.split('\n');
-    for (i in lines) {
+    for (const i in lines) {
         var line = lines[i];
 //        line = line.replace("Q_A_RAT_","ATC_RAT_");
-        v = line.split(/[\s,=\t]+/);
+        const v = line.split(/[\s,=\t]+/);
         if (v.length >= 2) {
             var vname = v[0];
             var value = v[1];
@@ -2383,7 +2383,7 @@ function add_sid_sets() {
 
 function update_time_range() {
 
-    for (j=0; j<sid_sets.axis.length;j++){
+    for (let j=0; j<sid_sets.axis.length;j++){
         var id_name = "set_selection_" + j
         if (document.getElementById(id_name).checked) {
             document.getElementById("starttime").value = sid_sets.tstart[j]
