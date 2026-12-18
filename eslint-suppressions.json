@@ -26,9 +26,6 @@
   "AnalyticTune/AnalyticTune.js": {
     "no-undef": {
       "count": 1
-    },
-    "no-useless-assignment": {
-      "count": 1
     }
   },
   "AnalyticTune/DiscreteFilter.js": {
