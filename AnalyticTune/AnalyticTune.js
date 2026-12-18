@@ -2038,10 +2038,10 @@ function redraw_freq_resp() {
         fft_plot_Coh.data[i].hovertemplate = fftcoh_hovertemplate
     }
 
-    var unwrap_ph = document.getElementById("PID_ScaleUnWrap").checked;
+    // The un-wrapped phase option is not used, phase is always plotted wrapped
+    const unwrap_ph = false
 
 //    console.log(sid_axis)
-    unwrap_ph = false
      // Set scaled x data
     const scaled_bins = frequency_scale.fun(calc_freq_resp.freq)
     var show_set_calc
