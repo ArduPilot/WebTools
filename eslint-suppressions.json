@@ -23,11 +23,6 @@
       "count": 1
     }
   },
-  "AnalyticTune/DiscreteFilter.js": {
-    "no-undef": {
-      "count": 1
-    }
-  },
   "DFULoader/dfu-util.js": {
     "no-prototype-builtins": {
       "count": 1
