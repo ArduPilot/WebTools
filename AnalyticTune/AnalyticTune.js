@@ -1214,6 +1214,7 @@ function calculate_freq_resp() {
     var H_att_ff_pred
     var H_pilot_pred
     var H_DRB_pred
+    var H_att_nff_pred
     var H_att_bl_pred
     var H_rate_bl_pred
     var H_sys_bl_pred
@@ -1221,7 +1222,8 @@ function calculate_freq_resp() {
     if (page_axis == "Lateral" || page_axis == "Longitudinal") {
         [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_acft_tf, sample_rate, window_size)
     } else if (page_axis == "Vertical-Accel" || page_axis == "Vertical") {
-        [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_vert_predicted_TF(H_acft_tf, sample_rate, window_size)
+        // only the rate and pilot responses are used, the rest come from the position controller below
+        [H_rate_pred, , H_pilot_pred] = calculate_posctrl_vert_predicted_TF(H_acft_tf, sample_rate, window_size)
         if (document.getElementById('UseAttitude' + get_page_suffix()).checked) {
             // for the vertical-accel page axis, the transfer fuction must be converted from accel/desired accel to velocity/desired accel.
             if (page_axis == "Vertical-Accel") {
@@ -1234,11 +1236,9 @@ function calculate_freq_resp() {
                 // multiply transfer functions by 1/s to change output from acceleration to velocity
                 H_pilot_tf = complex_mul(H_pilot_tf, integrator_H.H_total)
             }
-            var H_dummy
-            [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_tf, sample_rate, window_size)
+            [, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_tf, sample_rate, window_size)
         } else {
-            var H_dummy
-            [H_dummy, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_pred, sample_rate, window_size)
+            [, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_posctrl_predicted_TF(H_pilot_pred, sample_rate, window_size)
         }
     } else {
         [H_rate_pred, H_att_ff_pred, H_pilot_pred, H_DRB_pred, H_att_nff_pred, H_att_bl_pred, H_rate_bl_pred, H_sys_bl_pred] = calculate_attctrl_predicted_TF(H_acft_tf, sample_rate, window_size)
