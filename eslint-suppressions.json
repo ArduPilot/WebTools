@@ -24,20 +24,17 @@
     }
   },
   "AnalyticTune/AnalyticTune.js": {
-    "no-redeclare": {
-      "count": 1
-    },
     "no-self-assign": {
       "count": 1
     },
     "no-undef": {
-      "count": 7
+      "count": 1
     },
     "no-unused-vars": {
-      "count": 3
+      "count": 2
     },
     "no-useless-assignment": {
-      "count": 11
+      "count": 6
     }
   },
   "AnalyticTune/DiscreteFilter.js": {
