@@ -1070,7 +1070,7 @@ var calc_freq_resp
 var pred_freq_resp
 function calculate_freq_resp() {
     const start = performance.now()
-    console.log(params)
+    console.log(document.forms["params"])
 
     // Window size from user
     const window_size = parseInt(document.getElementById("FFTWindow_size").value)

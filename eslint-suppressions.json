@@ -23,11 +23,6 @@
       "count": 1
     }
   },
-  "AnalyticTune/AnalyticTune.js": {
-    "no-undef": {
-      "count": 1
-    }
-  },
   "AnalyticTune/DiscreteFilter.js": {
     "no-undef": {
       "count": 1
