@@ -530,12 +530,14 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
         PID_H_TOT = PID_H.H_total
     }
 
+    const len = H_acft[0].length
+
     // calculate transfer function for FF and DFF
     var FF_filter = []
     FF_filter.push(new feedforward(PID_rate, get_form(param_prefix + "FF"),get_form(param_prefix + "D_FF")))
     const FF_H = evaluate_transfer_functions([FF_filter], freq_max, freq_step, use_dB, unwrap_phase)
-    var FFPID_H = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    for (let k=0;k<H_acft[0].length;k++) {
+    var FFPID_H = [new Array(len).fill(0), new Array(len).fill(0)]
+    for (let k=0;k<len;k++) {
         FFPID_H[0][k] = PID_H_TOT[0][k] + FF_H.H_total[0][k]
         FFPID_H[1][k] = PID_H_TOT[1][k] + FF_H.H_total[1][k]
     }
@@ -576,7 +578,7 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const FFPID_Acft = complex_mul(acft_fltth, FFPID_H)
     const FLTT_FFPID_Acft = complex_mul(FFPID_Acft, TGT_FILT_H)
 
-    for (let k=0;k<H_acft[0].length;k++) {
+    for (let k=0;k<len;k++) {
         H_PID_Acft_plus_one[0][k] = PID_Acft[0][k] + 1
         H_PID_Acft_plus_one[1][k] = PID_Acft[1][k]
     }
@@ -590,12 +592,12 @@ function calculate_posctrl_vert_predicted_TF(H_acft, sample_rate, window_size) {
     const posctrl_H = complex_mul(Ret_rate, tf_conv_H.H_total)
 
     // set up empty arrays for return values for the position controller whic are calculated in next step
-    var Ret_att_ff = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    var Ret_att_nff = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    var Ret_DRB = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    var Ret_att_bl = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    var Ret_rate_bl = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
-    var Ret_sys_bl = [new Array(H_acft[0].length).fill(0), new Array(H_acft[0].length).fill(0)]
+    var Ret_att_ff = [new Array(len).fill(0), new Array(len).fill(0)]
+    var Ret_att_nff = [new Array(len).fill(0), new Array(len).fill(0)]
+    var Ret_DRB = [new Array(len).fill(0), new Array(len).fill(0)]
+    var Ret_att_bl = [new Array(len).fill(0), new Array(len).fill(0)]
+    var Ret_rate_bl = [new Array(len).fill(0), new Array(len).fill(0)]
+    var Ret_sys_bl = [new Array(len).fill(0), new Array(len).fill(0)]
 
     return [Ret_rate, Ret_att_ff, posctrl_H, Ret_DRB, Ret_att_nff, Ret_att_bl, Ret_rate_bl, Ret_sys_bl]
 
