@@ -31,7 +31,7 @@
       "count": 1
     },
     "no-undef": {
-      "count": 115
+      "count": 36
     },
     "no-unused-vars": {
       "count": 3
@@ -43,11 +43,6 @@
   "AnalyticTune/DiscreteFilter.js": {
     "no-undef": {
       "count": 3
-    }
-  },
-  "AnalyticTune/index.html": {
-    "no-undef": {
-      "count": 17
     }
   },
   "DFULoader/dfu-util.js": {
