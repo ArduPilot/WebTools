@@ -1221,7 +1221,7 @@ function calculate_freq_resp() {
         if (document.getElementById('UseAttitude' + get_page_suffix()).checked) {
             // for the vertical-accel page axis, the transfer fuction must be converted from accel/desired accel to velocity/desired accel.
             if (page_axis == "Vertical-Accel") {
-                var loop_rate = get_form("SCHED_LOOP_RATE")
+                loop_rate = get_form("SCHED_LOOP_RATE")
                 // determine transfer function for 1/s
                 var integrator_filter = []
                 integrator_filter.push(new PID(loop_rate, 0, 1, 0, 0, 0))
@@ -1832,11 +1832,11 @@ function save_parameters() {
                 params += name + "," + param_to_string(value) + "\n";
             }
             if (name.startsWith(get_vehicle_plt_prefix()) && page_axis == "Yaw") {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
             if (name.startsWith(get_rate_param_prefix())) {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
             // for vertical accel, save the position controller params too
@@ -1848,43 +1848,42 @@ function save_parameters() {
                     param_prefix = "PSC_VELZ_"
                 }
                 if (name.startsWith(param_prefix)) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
             }
             // for vertical, save the acceleration controller params too
             if (page_axis == "Vertical") {
-                var param_prefix
                 if (vehicle_type == "ArduPlane_VTOL") {
                     param_prefix = "Q_P_ACCZ_"
                 } else {
                     param_prefix = "PSC_ACCZ_"
                 }
                 if (name.startsWith(param_prefix)) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
                 NEF_num = document.getElementById(param_prefix + 'NEF').value
                 NTF_num = document.getElementById(param_prefix + 'NTF').value
                 if (NEF_num > 0) {
                     if (name.startsWith("FILT" + NEF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (NTF_num > 0 && NEF_num != NTF_num) {
                     if (name.startsWith("FILT" + NTF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (name.startsWith("INS_")) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
             }
             if (name.startsWith(get_angle_param_prefix())) {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
             if (page_axis != "Longitudinal" && page_axis != "Lateral" && page_axis != "Vertical") {
@@ -1892,23 +1891,23 @@ function save_parameters() {
                 NTF_num = document.getElementById(get_rate_param_prefix() + 'NTF').value
                 if (NEF_num > 0) {
                     if (name.startsWith("FILT" + NEF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (NTF_num > 0 && NEF_num != NTF_num) {
                     if (name.startsWith("FILT" + NTF_num + "_")) {
-                        var value = inputs[v].value;
+                        value = inputs[v].value;
                         params += name + "," + param_to_string(value) + "\n";
                     }
                 }
                 if (name.startsWith("INS_")) {
-                    var value = inputs[v].value;
+                    value = inputs[v].value;
                     params += name + "," + param_to_string(value) + "\n";
                 }
             }
             if (name.startsWith("SCHED_")) {
-                var value = inputs[v].value;
+                value = inputs[v].value;
                 params += name + "," + param_to_string(value) + "\n";
             }
         }
