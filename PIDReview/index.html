@@ -34,9 +34,8 @@
 <body>
 
 <p style="width:1150px; text-align:justify; padding-left:30px; margin-block-start: 0; margin-block-end: 0.5em;">
-This tool takes a .bin log with RATE or PID messages and shows the time and frequency content of the rate controller target, response and output. To record the full set of PID components the <b>PID</b> bit of the <code>LOG_BITMASK</code> parameter must be set before flying. The <code>RATE</code> log message is enabled by default and can also be used by this tool. Here are <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md">more details about this tool and how to use it</a>.
+This tool shows the rate controller target, response and output in the time and frequency domains. Load a .bin log with <code>RATE</code> or PID messages. For the full set of PID components, enable the <b>PID</b> bit in <code>LOG_BITMASK</code> before flying. See the <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md">PID Review guide</a> and the <a href="https://github.com/ArduPilot/WebTools/blob/main/PIDReview/Readme.md#logging-for-notch-analysis">logging requirements for notch analysis</a>.
 </p>
-
 
 
 <table>
@@ -239,6 +238,65 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
     </td>
 </table>
 
+<div id="FilterPlotsSection" style="display:none">
+
+<section id="TargetFilterSection">
+<table><tr><td style="width:1200px">
+    <h2 style="text-align:center">
+        Rate PID target filters
+        <img id="TT_PID_TargetFilters" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+            data-tippy-content="
+    Compares the unfiltered rate target (e.g. RATE.RDes) with the filtered target from the same controller (e.g. PIDR.Tar on Copter or PIQR.Tar on QuadPlane VTOL).
+    Shows the effect of the target low-pass and notch filters (FLTT and NTF).
+    " />
+    </h2>
+</td></tr></table>
+
+<div id="TargetFilterPlot" style="width:1200px;height:450px"></div>
+<div style="margin: 6px 0 2px 50px; font-size: 13px;">
+    <input type="checkbox" id="Tar_ShowLPF" onchange="redraw_filter_plots()" disabled>
+    <label for="Tar_ShowLPF">Show LPF</label>
+    <img id="TT_Tar_ShowLPF" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
+        data-tippy-content="Draw a vertical line at the 1st-order LPF cut-off frequency (FLTT). Only available when the cut-off frequency is non-zero." />
+    &nbsp;&nbsp;
+    <input type="checkbox" id="Tar_ShowNotch" onchange="redraw_filter_plots()" disabled>
+    <label for="Tar_ShowNotch">Show notch</label>
+    <img id="TT_Tar_ShowNotch" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
+        data-tippy-content="Mark the logged center and bandwidth of the notch selected by NTF. This does not confirm which coefficients the controller applied." />
+</div>
+<div id="TargetFilterStatus" role="status" style="margin-left: 50px; font-size: 13px;"></div>
+<div id="TargetFilterInfo" style="margin: 4px 0 14px 50px; font-size: 13px; color: #333;"></div>
+</section>
+
+<section id="ErrorFilterSection">
+<table><tr><td style="width:1200px">
+    <h2 style="text-align:center">
+        Rate PID error filters
+        <img id="TT_PID_ErrorFilters" src="../images/question-circle.svg" style="width: 1em; vertical-align: bottom"
+            data-tippy-content="
+    Compares the unfiltered PID error (Tar - Act) with the filtered error used by the same controller (e.g. PIDR.Err on Copter or PIQR.Err on QuadPlane VTOL).
+    Shows the effect of the error low-pass and notch filters (FLTE and NEF).
+    " />
+    </h2>
+</td></tr></table>
+
+<div id="ErrorFilterPlot" style="width:1200px;height:450px"></div>
+<div style="margin: 6px 0 2px 50px; font-size: 13px;">
+    <input type="checkbox" id="Err_ShowLPF" onchange="redraw_filter_plots()" disabled>
+    <label for="Err_ShowLPF">Show LPF</label>
+    <img id="TT_Err_ShowLPF" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
+        data-tippy-content="Draw a vertical line at the 1st-order LPF cut-off frequency (FLTE). Only available when the cut-off frequency is non-zero." />
+    &nbsp;&nbsp;
+    <input type="checkbox" id="Err_ShowNotch" onchange="redraw_filter_plots()" disabled>
+    <label for="Err_ShowNotch">Show notch</label>
+    <img id="TT_Err_ShowNotch" src="../images/question-circle.svg" style="width:1em; vertical-align:bottom"
+        data-tippy-content="Mark the logged center and bandwidth of the notch selected by NEF. This does not confirm which coefficients the controller applied." />
+</div>
+<div id="ErrorFilterInfo" style="margin: 4px 0 14px 50px; font-size: 13px; color: #333;"></div>
+</section>
+
+</div>
+
 <table><tr><td style="width:1200px">
     <h2 style="text-align:center">
         Step Response
@@ -330,6 +388,12 @@ This tool takes a .bin log with RATE or PID messages and shows the time and freq
     tippy('#TT_PID_FlightData');
     tippy('#TT_PID_TimeDomain');
     tippy('#TT_PID_FrequencyDomain');
+    tippy('#TT_PID_TargetFilters');
+    tippy('#TT_PID_ErrorFilters');
+    tippy('#TT_Tar_ShowLPF');
+    tippy('#TT_Tar_ShowNotch');
+    tippy('#TT_Err_ShowLPF');
+    tippy('#TT_Err_ShowNotch');
     tippy('#TT_PID_StepResponse');
     tippy('#TT_PID_Spectrogram');
 
