@@ -1101,6 +1101,11 @@ function calculate_freq_resp() {
     } else {
         [data_set, sample_rate] = load_vtol_time_history_data(t_start, t_end, page_axis)
     }
+    // The frequency response needs at least one complete FFT window.
+    if (data_set.PilotInput.length < window_size) {
+        alert(`Selected interval has ${data_set.PilotInput.length} samples. Select a longer interval or reduce the FFT window size (${window_size} samples).`)
+        return
+    }
     console.log("dataset", data_set)
     data_set.FFT = run_fft(data_set, Object.keys(data_set), window_size, window_spacing, windowing_function, fft)
 
