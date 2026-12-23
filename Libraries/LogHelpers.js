@@ -1,5 +1,36 @@
 // Useful functions that are used by multiple tools
 
+const US2S = 1 / 1000000
+
+// Return log timestamps in seconds as a plain array, even for typed input.
+function TimeUS_to_seconds(TimeUS) {
+    return array_scale(TimeUS, US2S)
+}
+
+function get_selected_time_range() {
+    return [parseFloat(document.getElementById("TimeStart").value),
+            parseFloat(document.getElementById("TimeEnd").value)]
+}
+
+// Return the inclusive indices that bracket the selected interval. Start at the last
+// sample strictly before start_time and end one sample past the last at or before end_time.
+// Clamp to the first or last index as needed, returning [0, 0] for an empty series.
+function get_time_range_indices(time, start_time, end_time) {
+    let start_index = 0
+    let end_index = 0
+    const last_index = time.length - 1
+    for (let i = 0; i <= last_index; i++) {
+        const timestamp = time[i]
+        if (timestamp < start_time) {
+            start_index = i
+        }
+        if ((i < last_index) && (timestamp <= end_time)) {
+            end_index = i + 1
+        }
+    }
+    return [start_index, end_index]
+}
+
 // Get firmware version and board details
 function get_version_and_board(log) {
 

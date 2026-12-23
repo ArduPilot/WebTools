@@ -62,11 +62,9 @@ class NotchTarget {
     }
 
     get_mean_value(time, value) {
-        // Find the start and end index
-        const start_index = find_start_index(time)
-        const end_index = find_end_index(time)
+        const [start_index, end_index] = get_time_range_indices(time, ...get_selected_time_range())
 
-        // Take mean from start to end
+        // Exclude the sample that brackets the end of the selected range.
         var mean = 0
         for (let j=start_index;j<end_index;j++) {
             mean += value[j]

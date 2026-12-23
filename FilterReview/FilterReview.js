@@ -3,12 +3,6 @@
 var DataflashParser
 const import_done = import('../modules/JsDataflashParser/parser.js').then((mod) => { DataflashParser = mod.default })
 
-// micro seconds to seconds helpers
-const US2S = 1 / 1000000
-function TimeUS_to_seconds(TimeUS) {
-    return array_scale(TimeUS, US2S)
-}
-
 function DigitalBiquadFilter(freq) {
     this.target_freq = freq
 
@@ -304,8 +298,9 @@ function update_usable_data() {
 const usable_data_warn_fraction = 0.9
 function get_usable_fraction(FFT) {
     // Clip to the time covered by all IMUs, so an IMU that starts late or stops early counts as lost data
-    const start = Math.max(parseFloat(document.getElementById("TimeStart").value), Gyro_batch.start_time)
-    const end = Math.min(parseFloat(document.getElementById("TimeEnd").value), Gyro_batch.end_time)
+    const [start_time, end_time] = get_selected_time_range()
+    const start = Math.max(start_time, Gyro_batch.start_time)
+    const end = Math.min(end_time, Gyro_batch.end_time)
     if (!(end > start)) {
         return null
     }
@@ -317,8 +312,7 @@ function get_usable_fraction(FFT) {
     const half_window = FFT.window_size / FFT.average_sample_rate / 2
     let covered = 0
     let covered_to = start
-    const start_index = find_start_index(FFT.time)
-    const end_index = find_end_index(FFT.time)
+    const [start_index, end_index] = get_time_range_indices(FFT.time, start_time, end_time)
     for (let j = start_index; j <= end_index; j++) {
         const window_start = Math.max(FFT.time[j] - half_window, covered_to)
         const window_end = Math.min(FFT.time[j] + half_window, end)
@@ -1088,34 +1082,6 @@ function get_alias_obj(FFT) {
     return obj
 }
 
-// Look through time array and return first index before start time
-function find_start_index(time) {
-    const start_time = parseFloat(document.getElementById("TimeStart").value)
-
-    var start_index = 0
-    for (let j = 0; j<time.length; j++) {
-        // Move forward start index while time is less than start time
-        if (time[j] < start_time) {
-            start_index = j
-        }
-    }
-    return start_index
-}
-
-// Look through time array and return first index after end time
-function find_end_index(time) {
-    const end_time = parseFloat(document.getElementById("TimeEnd").value)
-
-    var end_index = 0
-    for (let j = 0; j<time.length-1; j++) {
-        // Move forward end index while time is less than end time
-        if (time[j] <= end_time) {
-            end_index = j + 1
-        }
-    }
-    return end_index
-}
-
 function get_phase(H) {
 
     let phase = array_scale(complex_phase(H), 180/Math.PI)
@@ -1194,16 +1160,14 @@ function redraw() {
             continue
         }
 
-        // Find the start and end index
-        const start_index = find_start_index(Gyro_batch[i].FFT.time)
-        const end_index = find_end_index(Gyro_batch[i].FFT.time)+1
+        const [start_index, end_index] = get_time_range_indices(Gyro_batch[i].FFT.time, ...get_selected_time_range())
 
         // Take mean from start to end
         const fft_len = Gyro_batch[i].FFT.x[0].length
         var fft_mean_x = (new Array(fft_len)).fill(0)
         var fft_mean_y = (new Array(fft_len)).fill(0)
         var fft_mean_z = (new Array(fft_len)).fill(0)
-        for (let j=start_index;j<end_index;j++) {
+        for (let j = start_index; j <= end_index; j++) {
             // Add to mean sum
             fft_mean_x = array_add(fft_mean_x, amplitude_scale.fun(Gyro_batch[i].FFT.x[j]))
             fft_mean_y = array_add(fft_mean_y, amplitude_scale.fun(Gyro_batch[i].FFT.y[j]))
@@ -1211,7 +1175,7 @@ function redraw() {
         }
 
         // Number of windows averaged
-        const mean_length = end_index - start_index
+        const mean_length = end_index - start_index + 1
 
         // Windowing amplitude correction depends on spectrum of interest and resolution
         const FFT_resolution = Gyro_batch[i].FFT.average_sample_rate/Gyro_batch[i].FFT.window_size
@@ -1259,15 +1223,13 @@ function redraw() {
         const fundamental = filters.notch[i].get_target_freq()
 
         function get_mean_and_range(time, freq_array, harmonic, lower_limit) {
-            // Find the start and end index
-            const start_index = find_start_index(time)
-            const end_index = find_end_index(time)+1
+            const [start_index, end_index] = get_time_range_indices(time, ...get_selected_time_range())
 
             // Take mean and range from start to end
             var mean = 0
             var min = null
             var max = null
-            for (let j=start_index;j<end_index;j++) {
+            for (let j = start_index; j <= end_index; j++) {
                 const freq = Math.max(freq_array[j] * harmonic, lower_limit)
                 mean += freq
                 if ((min == null) || (freq < min)) {
@@ -1277,7 +1239,7 @@ function redraw() {
                     max = freq
                 }
             }
-            mean /= end_index - start_index
+            mean /= end_index - start_index + 1
 
             return { mean: mean, min:min, max:max}
         }
@@ -1365,16 +1327,14 @@ function redraw_post_estimate_and_bode() {
         // Scale quantization by the window correction factor so correction can be applied later
         const quantization_correction = Gyro_batch.quantization_noise * amplitude_scale.quantization_correction(window_correction)
 
-        // Find the start and end index
-        const start_index = find_start_index(Gyro_batch[i].FFT.time)
-        const end_index = find_end_index(Gyro_batch[i].FFT.time)+1
+        const [start_index, end_index] = get_time_range_indices(Gyro_batch[i].FFT.time, ...get_selected_time_range())
 
         // Estimate filtered from pre-filter data
         const fft_len = Gyro_batch[i].FFT.x[0].length
         let fft_mean_x = (new Array(fft_len)).fill(0)
         let fft_mean_y = (new Array(fft_len)).fill(0)
         let fft_mean_z = (new Array(fft_len)).fill(0)
-        for (let j=start_index;j<end_index;j++) {
+        for (let j = start_index; j <= end_index; j++) {
             const attenuation = complex_abs(Gyro_batch[i].FFT.H[j])
 
             // Subtract noise, apply transfer function, re-apply noise
@@ -1391,7 +1351,7 @@ function redraw_post_estimate_and_bode() {
         }
 
         // Number of windows averaged
-        const mean_length = end_index - start_index
+        const mean_length = end_index - start_index + 1
 
         const corrected_x = array_scale(fft_mean_x, window_correction / mean_length)
         const corrected_y = array_scale(fft_mean_y, window_correction / mean_length)
@@ -1467,12 +1427,10 @@ function redraw_post_estimate_and_bode() {
         return
     }
 
-    // Find the start and end index
-    const start_index = find_start_index(Gyro_batch[index].FFT.time)
-    const end_index = find_end_index(Gyro_batch[index].FFT.time)+1
+    const [start_index, end_index] = get_time_range_indices(Gyro_batch[index].FFT.time, ...get_selected_time_range())
 
     // Scale factor to get mean from accumulated samples
-    const mean_scale = 1 / (end_index - start_index)
+    const mean_scale = 1 / (end_index - start_index + 1)
 
     const H_len = Gyro_batch[index].FFT.bode.H[0][0].length
     let Amp_mean = (new Array(H_len)).fill(0)
@@ -1481,7 +1439,7 @@ function redraw_post_estimate_and_bode() {
     let Amp_min
     let Phase_max
     let Phase_min
-    for (let j=start_index;j<end_index;j++) {
+    for (let j = start_index; j <= end_index; j++) {
         const H = Gyro_batch[index].FFT.bode.H[j]
         const HR_att = complex_abs(H)
         const HR_phase = get_phase(H)

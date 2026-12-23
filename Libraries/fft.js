@@ -36,6 +36,12 @@ function rfft_freq(len, d) {
     return freq
 }
 
+// Double the positive-frequency bins except DC and Nyquist. Normalize by the
+// window's sample count, which excludes any padding used by the transform.
+function rfft_bin_scale(bin, fft_size, sample_count = fft_size) {
+    return (bin === 0 || bin === fft_size / 2 ? 1 : 2) / sample_count
+}
+
 // Run fft on arrays in data object with given keys
 function run_fft(data, keys, window_size, window_spacing, windowing_function, fft, take_max) {
     const num_points = data[keys[0]].length
@@ -51,18 +57,7 @@ function run_fft(data, keys, window_size, window_spacing, windowing_function, ff
         }
     }
 
-    // Pre-allocate scale array.
-    // double positive spectrum to account for discarded energy in the negative spectrum
-    // Note that we don't scale the DC or Nyquist limit
-    // normalize all points by the window size
-    const end_scale = 1 / window_size
-    const mid_scale = 2 / window_size
-    var scale = new Array(real_len)
-    scale[0] = end_scale
-    for (var j=1;j<real_len-1;j++) {
-        scale[j] = mid_scale
-    }
-    scale[real_len-1] = end_scale
+    const scale = Array.from({ length: real_len }, (_, bin) => rfft_bin_scale(bin, window_size))
 
     var result = fft.createComplexArray()
     for (var i=0;i<num_windows;i++) {
