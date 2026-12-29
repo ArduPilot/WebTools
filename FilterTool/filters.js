@@ -160,22 +160,12 @@ function DigitalBiquadFilter(sample_freq, cutoff_freq) {
     return this;
 }
 
-function NotchFilter(sample_freq,center_freq_hz,bandwidth_hz,attenuation_dB) {
+function NotchFilter(sample_freq,center_freq_hz,A,Q) {
     this.sample_freq = sample_freq;
     this.center_freq_hz = center_freq_hz;
-    this.bandwidth_hz = bandwidth_hz;
-    this.attenuation_dB = attenuation_dB;
+    this.A = A;
+    this.Q = Q;
     this.initialised = false;
-
-    this.calculate_A_and_Q = function() {
-        this.A = Math.pow(10.0, -this.attenuation_dB / 40.0);
-        if (this.center_freq_hz > 0.5 * this.bandwidth_hz) {
-            var octaves = Math.log2(this.center_freq_hz / (this.center_freq_hz - this.bandwidth_hz / 2.0)) * 2.0;
-            this.Q = Math.sqrt(Math.pow(2.0, octaves)) / (Math.pow(2.0, octaves) - 1.0);
-        } else {
-            this.Q = 0.0;
-        }
-    }
 
     this.init_with_A_and_Q = function() {
         if ((this.center_freq_hz > 0.0) && (this.center_freq_hz < 0.5 * this.sample_freq) && (this.Q > 0.0)) {
@@ -193,13 +183,7 @@ function NotchFilter(sample_freq,center_freq_hz,bandwidth_hz,attenuation_dB) {
         }
     }
 
-    // check center frequency is in the allowable range
-    if ((center_freq_hz > 0.5 * bandwidth_hz) && (center_freq_hz < 0.5 * sample_freq)) {
-        this.calculate_A_and_Q();
-        this.init_with_A_and_Q();
-    } else {
-        this.initialised = false;
-    }
+    this.init_with_A_and_Q();
 
     this.transfer = function(Z, Z1, Z2) {
         if (!this.initialised) {
@@ -227,6 +211,17 @@ function NotchFilter(sample_freq,center_freq_hz,bandwidth_hz,attenuation_dB) {
     return this;
 }
 
+// calculate the attenuation and quality factors of the filter
+NotchFilter.calculate_A_and_Q = function(center_freq_hz, bandwidth_hz, attenuation_dB) {
+    const A = Math.pow(10.0, -attenuation_dB / 40.0);
+    let Q = 0.0;
+    if (center_freq_hz > 0.5 * bandwidth_hz) {
+        const octaves = Math.log2(center_freq_hz / (center_freq_hz - bandwidth_hz / 2.0)) * 2.0;
+        Q = Math.sqrt(Math.pow(2.0, octaves)) / (Math.pow(2.0, octaves) - 1.0);
+    }
+    return [A, Q];
+}
+
 function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmncs,opts) {
     this.sample_rate = sample_freq
     this.notches = []
@@ -248,6 +243,16 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
         return this;
     }
     this.enabled = true
+
+    // As in HarmonicNotchFilter::init(), the spread, A and Q come from the params, before tracking moves the center
+    // frequency. So the bandwidth of a notch scales with its center frequency.
+    const base_freq = Math.max(freq, bw * 0.52);
+
+    // Calculate spread required to achieve an equivalent single notch using two notches with Bandwidth/2
+    const notch_spread = bw / (32.0 * base_freq);
+
+    // calculate attenuation and quality from the shaping constraints
+    const [A, Q] = NotchFilter.calculate_A_and_Q(base_freq, bw / composite_notches, att);
 
     if (mode == 0) {
         // fixed notch
@@ -281,16 +286,13 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
                 var nyquist_limit = sample_freq * 0.48;
                 var bandwidth_limit = bandwidth_hz * 0.52;
 
-                // Calculate spread required to achieve an equivalent single notch using two notches with Bandwidth/2
-                var notch_spread = bandwidth_hz / (32.0 * notch_center);
-
                 // adjust the fundamental center frequency to be in the allowable range
                 notch_center = Math.min(Math.max(notch_center, bandwidth_limit), nyquist_limit)
 
                 if (composite_notches != 2) {
                     // only enable the filter if its center frequency is below the nyquist frequency
                     if (notch_center < nyquist_limit) {
-                        this.notches.push(new NotchFilter(sample_freq,notch_center,bandwidth_hz/composite_notches,att));
+                        this.notches.push(new NotchFilter(sample_freq,notch_center,A,Q));
                     }
                 }
                 if (composite_notches > 1) {
@@ -298,12 +300,12 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
                     // only enable the filter if its center frequency is below the nyquist frequency
                     notch_center_double = notch_center * (1.0 - notch_spread);
                     if (notch_center_double < nyquist_limit) {
-                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,bandwidth_hz/composite_notches,att));
+                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,A,Q));
                     }
                     // only enable the filter if its center frequency is below the nyquist frequency
                     notch_center_double = notch_center * (1.0 + notch_spread);
                     if (notch_center_double < nyquist_limit) {
-                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,bandwidth_hz/composite_notches,att));
+                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,A,Q));
                     }
                 }
             }

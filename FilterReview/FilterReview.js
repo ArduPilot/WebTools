@@ -63,14 +63,21 @@ function DigitalBiquadFilter(freq) {
     return this
 }
 
-function NotchFilter(attenuation_dB, bandwidth_hz, harmonic_mul, min_freq_fun, spread_mul) {
+// The firmware calculates the quality factor once, from the FREQ and BW params, and keeps it as the notch tracks.
+// So the bandwidth of a notch scales with its center frequency.
+function calculate_notch_Q(center_freq_hz, bandwidth_hz) {
+    const octaves = Math.log2(center_freq_hz / (center_freq_hz - bandwidth_hz / 2.0)) * 2.0
+    return ((2.0**octaves)**0.5) / ((2.0**octaves) - 1.0)
+}
+
+function NotchFilter(attenuation_dB, Q, harmonic_mul, min_freq_fun, spread_mul) {
     this.A = 10.0**(-attenuation_dB / 40.0)
 
     this.transfer = function(Hn, Hd, center, sample_freq, Z1, Z2) {
         let center_freq_hz = center * harmonic_mul
 
         // check center frequency is in the allowable range
-        if ((center_freq_hz <= 0.5 * bandwidth_hz) || (center_freq_hz >= 0.5 * sample_freq)) {
+        if (!(Q > 0.0) || (center_freq_hz <= 0.0) || (center_freq_hz >= 0.5 * sample_freq)) {
             return
         }
 
@@ -89,8 +96,6 @@ function NotchFilter(attenuation_dB, bandwidth_hz, harmonic_mul, min_freq_fun, s
         }
         center_freq_hz = Math.max(center_freq_hz, min_freq) * spread_mul
 
-        const octaves = Math.log2(center_freq_hz / (center_freq_hz - bandwidth_hz / 2.0)) * 2.0
-        const Q = ((2.0**octaves)**0.5) / ((2.0**octaves) - 1.0)
         const Asq = A**2
 
         const omega = 2.0 * Math.PI * center_freq_hz / sample_freq
@@ -141,17 +146,17 @@ function MultiNotch(attenuation_dB, bandwidth_hz, harmonic, min_freq_fun, num, c
     // Calculate spread required to achieve an equivalent single notch using two notches with Bandwidth/2
     const notch_spread = bandwidth_hz / (32.0 * center)
 
-    const bw_scaled = (bandwidth_hz * harmonic) / num
+    const Q = calculate_notch_Q(center, bandwidth_hz / num)
 
     this.notches = []
-    this.notches.push(new NotchFilter(attenuation_dB, bw_scaled, harmonic, min_freq_fun, 1.0 - notch_spread))
-    this.notches.push(new NotchFilter(attenuation_dB, bw_scaled, harmonic, min_freq_fun, 1.0 + notch_spread))
+    this.notches.push(new NotchFilter(attenuation_dB, Q, harmonic, min_freq_fun, 1.0 - notch_spread))
+    this.notches.push(new NotchFilter(attenuation_dB, Q, harmonic, min_freq_fun, 1.0 + notch_spread))
     if (num >= 3) {
-        this.notches.push(new NotchFilter(attenuation_dB, bw_scaled, harmonic, min_freq_fun, 1.0))
+        this.notches.push(new NotchFilter(attenuation_dB, Q, harmonic, min_freq_fun, 1.0))
     }
     if (num == 5) {
-        this.notches.push(new NotchFilter(attenuation_dB, bw_scaled, harmonic, min_freq_fun, 1.0 - (2.0 * notch_spread)))
-        this.notches.push(new NotchFilter(attenuation_dB, bw_scaled, harmonic, min_freq_fun, 1.0 + (2.0 * notch_spread)))
+        this.notches.push(new NotchFilter(attenuation_dB, Q, harmonic, min_freq_fun, 1.0 - (2.0 * notch_spread)))
+        this.notches.push(new NotchFilter(attenuation_dB, Q, harmonic, min_freq_fun, 1.0 + (2.0 * notch_spread)))
     }
 
     this.transfer = function(Hn, Hd, center, sample_freq, Z1, Z2) {
@@ -236,14 +241,18 @@ function HarmonicNotchFilter(params) {
         return min_freq
     }
 
+    // Limit the center frequency used for the quality factor and spread, as the firmware does
+    const center = Math.max(this.params.freq, this.params.bandwidth * 0.52)
+    const single_Q = calculate_notch_Q(center, this.params.bandwidth)
+
     this.notches = []
     for (var n=0; n<max_num_harmonics; n++) {
         if (this.params.harmonics & (1<<n)) {
             const harmonic = n + 1
             if (num_composite_notches == 1) {
-                this.notches.push(new NotchFilter(this.params.attenuation, this.params.bandwidth * harmonic, harmonic, (h) => { return this.get_min_freq(h) }, 1.0))
+                this.notches.push(new NotchFilter(this.params.attenuation, single_Q, harmonic, (h) => { return this.get_min_freq(h) }, 1.0))
             } else {
-                this.notches.push(new MultiNotch(this.params.attenuation, this.params.bandwidth, harmonic, (h) => { return this.get_min_freq(h) }, num_composite_notches, this.params.freq))
+                this.notches.push(new MultiNotch(this.params.attenuation, this.params.bandwidth, harmonic, (h) => { return this.get_min_freq(h) }, num_composite_notches, center))
             }
         }
     }
