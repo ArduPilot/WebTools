@@ -3908,7 +3908,7 @@ async function initial_load() {
         });
     })
 
-    return Promise.all([board_types_loaded, param_metadata_loaded])
+    return Promise.all([board_types_loaded, param_metadata_loaded, devid_types_loaded])
 }
 
 function save_text(text, file_postfix) {

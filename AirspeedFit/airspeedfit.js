@@ -455,6 +455,7 @@ async function load(log_file) {
 
     // Make sure imports are fully loaded before starting (needed for "open in")
     await import_done
+    await devid_types_loaded
 
     let log = new DataflashParser()
     log.processData(log_file, [])
