@@ -313,18 +313,11 @@ function NotchFilterusingQ(sample_freq,center_freq_hz,notch_Q,attenuation_dB) {
     return this;
 }
 
-// The firmware calculates the quality factor once, from the FREQ and BW params, and keeps it as the notch tracks.
-// So the bandwidth of a notch scales with its center frequency.
-function calculate_notch_Q(center_freq_hz, bandwidth_hz) {
-    const octaves = Math.log2(center_freq_hz / (center_freq_hz - bandwidth_hz / 2.0)) * 2.0;
-    return Math.sqrt(Math.pow(2.0, octaves)) / (Math.pow(2.0, octaves) - 1.0);
-}
-
-function NotchFilter(sample_freq,center_freq_hz,Q,attenuation_dB) {
+function NotchFilter(sample_freq,center_freq_hz,A,Q) {
     this.sample_freq = sample_freq;
     this.center_freq_hz = center_freq_hz;
+    this.A = A;
     this.Q = Q;
-    this.A = Math.pow(10.0, -attenuation_dB / 40.0);
     this.initialised = false;
 
     this.init_with_A_and_Q = function() {
@@ -371,6 +364,17 @@ function NotchFilter(sample_freq,center_freq_hz,Q,attenuation_dB) {
     return this;
 }
 
+// calculate the attenuation and quality factors of the filter
+NotchFilter.calculate_A_and_Q = function(center_freq_hz, bandwidth_hz, attenuation_dB) {
+    const A = Math.pow(10.0, -attenuation_dB / 40.0);
+    let Q = 0.0;
+    if (center_freq_hz > 0.5 * bandwidth_hz) {
+        const octaves = Math.log2(center_freq_hz / (center_freq_hz - bandwidth_hz / 2.0)) * 2.0;
+        Q = Math.sqrt(Math.pow(2.0, octaves)) / (Math.pow(2.0, octaves) - 1.0);
+    }
+    return [A, Q];
+}
+
 function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmncs,opts) {
     this.sample_rate = sample_freq
     this.notches = []
@@ -393,13 +397,15 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
     }
     this.enabled = true
 
-    // Quality factor and spread come from the params, before tracking moves the center frequency.
-    // Limit the center frequency used for them, as the firmware does.
+    // As in HarmonicNotchFilter::init(), the spread, A and Q come from the params, before tracking moves the center
+    // frequency. So the bandwidth of a notch scales with its center frequency.
     const base_freq = Math.max(freq, bw * 0.52);
-    const Q = calculate_notch_Q(base_freq, bw / composite_notches);
 
     // Calculate spread required to achieve an equivalent single notch using two notches with Bandwidth/2
     const notch_spread = bw / (32.0 * base_freq);
+
+    // calculate attenuation and quality from the shaping constraints
+    const [A, Q] = NotchFilter.calculate_A_and_Q(base_freq, bw / composite_notches, att);
 
     if (mode == 0) {
         // fixed notch
@@ -439,7 +445,7 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
                 if (composite_notches != 2) {
                     // only enable the filter if its center frequency is below the nyquist frequency
                     if (notch_center < nyquist_limit) {
-                        this.notches.push(new NotchFilter(sample_freq,notch_center,Q,att));
+                        this.notches.push(new NotchFilter(sample_freq,notch_center,A,Q));
                     }
                 }
                 if (composite_notches > 1) {
@@ -447,12 +453,12 @@ function HarmonicNotchFilter(sample_freq,enable,mode,freq,bw,att,ref,fm_rat,hmnc
                     // only enable the filter if its center frequency is below the nyquist frequency
                     notch_center_double = notch_center * (1.0 - notch_spread);
                     if (notch_center_double < nyquist_limit) {
-                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,Q,att));
+                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,A,Q));
                     }
                     // only enable the filter if its center frequency is below the nyquist frequency
                     notch_center_double = notch_center * (1.0 + notch_spread);
                     if (notch_center_double < nyquist_limit) {
-                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,Q,att));
+                        this.notches.push(new NotchFilter(sample_freq,notch_center_double,A,Q));
                     }
                 }
             }
