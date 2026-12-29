@@ -48,6 +48,8 @@ let compass_types = {
     0x17 : "BMM350",
     0x18 : "IIS2MDC",
     0x19 : "LIS2MDL",
+    0x1A : "AF9838",
+    0x1B : "AK09940A",
 }
 
 let imu_types = {
@@ -58,6 +60,7 @@ let imu_types = {
     0x13 : "ACC_MPU6000",
     0x16 : "ACC_MPU9250",
     0x17 : "ACC_IIS328DQ",
+    0x18 : "ACC_LSM9DS1",
     0x21 : "GYR_MPU6000",
     0x22 : "GYR_L3GD20",
     0x24 : "GYR_MPU9250",
@@ -88,6 +91,11 @@ let imu_types = {
     0x3D : "IIM42653",
     0x3E : "LSM6DSV",
     0x3F : "ASM330",
+    0x40 : "ADIS16607",
+    0x41 : "ZEROONE_FPGA_SCH16T",
+    0x42 : "LSM6DSV32X",
+    0x43 : "LSM6DSK320X",
+    0x44 : "ICM56686",
 }
 
 let baro_types = {
@@ -129,6 +137,7 @@ let airspeed_types = {
     0x09 : "NMEA",
     0x0A : "ASP5033",
     0x0B : "AUAV",
+    0x0C : "SCRIPTING",
 }
 
 function get(lookup, index) {
