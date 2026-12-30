@@ -259,6 +259,11 @@ function linear_interp(values, index, query_index) {
             continue
         }
 
+        // A query can fall before the interval used for the previous sample.
+        while (interpolate_index > 0 && query_index[i] < index[interpolate_index]) {
+            interpolate_index--
+        }
+
         // increment index until there is a point after the target
         for (interpolate_index; interpolate_index < last_value_index; interpolate_index++) {
             if (query_index[i] < index[interpolate_index+1]) {
