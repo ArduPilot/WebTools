@@ -2815,7 +2815,8 @@ async function load_log(log_file) {
         }
 
         if (version.fw_hash != null) {
-            check_release(version.fw_hash, section)
+            // reset() removes this element, so a late reply from GitHub is not added to the next report
+            check_release(version.fw_hash, section.appendChild(document.createElement("span")))
         }
     }
 
@@ -3335,7 +3336,11 @@ async function load_log(log_file) {
     console.log(`Load took: ${end - start} ms`)
 }
 
+// Counts calls to load(), so that a slow read can tell that another file was picked after it
+let load_count = 0
 function load() {
+    const load_id = ++load_count
+
     reset()
 
     const button = document.getElementById("fileItem")
@@ -3349,13 +3354,22 @@ function load() {
     if (file.name.toLowerCase().endsWith(".bin")) {
         let reader = new FileReader()
         reader.onload = function (e) {
-            loading_call(() => { load_log(reader.result) })
+            loading_call(async () => {
+                // load_log() waits for the imports too, wait here so that no file can be picked between the check and the load
+                await Promise.allSettled(import_done)
+                if (load_id === load_count) {
+                    load_log(reader.result)
+                }
+            })
         }
         reader.readAsArrayBuffer(file)
 
     } else {
         loading_call(async () => {
-            load_param_file(await file.text())
+            const text = await file.text()
+            if (load_id === load_count) {
+                load_param_file(text)
+            }
         })
     }
 
