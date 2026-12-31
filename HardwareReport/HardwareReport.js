@@ -2815,7 +2815,8 @@ async function load_log(log_file) {
         }
 
         if (version.fw_hash != null) {
-            check_release(version.fw_hash, section)
+            // reset() removes this element, so a late reply from GitHub is not added to the next report
+            check_release(version.fw_hash, section.appendChild(document.createElement("span")))
         }
     }
 
