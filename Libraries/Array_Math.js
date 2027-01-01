@@ -240,6 +240,7 @@ function array_from_range(start, end, step) {
 }
 
 // Linear interpolation between arrays
+// query_index must be in nondecreasing order because the interval search only moves forward.
 function linear_interp(values, index, query_index) {
 
     const len = query_index.length
