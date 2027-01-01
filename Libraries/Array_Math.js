@@ -240,6 +240,7 @@ function array_from_range(start, end, step) {
 }
 
 // Linear interpolation between arrays
+// query_index must be in nondecreasing order because the interval search only moves forward.
 function linear_interp(values, index, query_index) {
 
     const len = query_index.length
@@ -257,11 +258,6 @@ function linear_interp(values, index, query_index) {
             // After end
             ret[i] = values[last_value_index]
             continue
-        }
-
-        // A query can fall before the interval used for the previous sample.
-        while (interpolate_index > 0 && query_index[i] < index[interpolate_index]) {
-            interpolate_index--
         }
 
         // increment index until there is a point after the target
